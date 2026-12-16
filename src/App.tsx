@@ -21,8 +21,10 @@ import { GAME_TITLE } from './game/brand';
 import { Hud } from './ui/Hud';
 import { LoadingScreen } from './ui/LoadingScreen';
 import { SessionOverlay } from './ui/SessionOverlay';
+import { PrologueOverlay } from './ui/PrologueOverlay';
 import { playerCarState } from './car/carState';
 import { useGameStore } from './game/store';
+import { initAnalytics, track } from './analytics/analytics';
 
 // Expose tiny debug/test hooks on window for automated browser verification
 declare global {
@@ -135,6 +137,8 @@ export function App() {
   const isPortraitBlocked = useGameStore((s) => s.isPortraitBlocked);
   const touchUiVisible = useGameStore((s) => s.touchUiVisible);
   const sessionPhase = useGameStore((s) => s.sessionPhase);
+  const gameMode = useGameStore((s) => s.gameMode);
+  const prologueEvidenceOpen = useGameStore((s) => s.prologueEvidenceOpen);
   const racePhase = useGameStore((s) => s.racePhase);
   const [shadersWarmed, setShadersWarmed] = useState(false);
   const [fadeActive, setFadeActive] = useState(false);
@@ -148,13 +152,40 @@ export function App() {
     setShadersWarmed(true);
   }, []);
 
-  const handleStartRaceWithFade = useCallback(() => {
+  const launchModeWithFade = useCallback((mode: 'prologue' | 'race') => {
     setFadeActive(true);
     window.setTimeout(() => {
-      useGameStore.getState().startGame();
+      if (mode === 'prologue') {
+        useGameStore.getState().startPrologue();
+      } else {
+        useGameStore.getState().startGame();
+      }
       window.setTimeout(() => setFadeActive(false), 180);
     }, 220);
   }, []);
+
+  const handleStartFromShowcase = useCallback(() => {
+    void initAnalytics();
+    track('game_start');
+    const st = useGameStore.getState();
+    if (!st.storySave.driverName) {
+      st.openNamePrompt();
+      return;
+    }
+    if (!st.storySave.prologueCompleted) {
+      launchModeWithFade('prologue');
+    } else {
+      launchModeWithFade('race');
+    }
+  }, [launchModeWithFade]);
+
+  const handleConfirmDriverName = useCallback(
+    (rawName: string) => {
+      useGameStore.getState().submitDriverName(rawName);
+      launchModeWithFade('prologue');
+    },
+    [launchModeWithFade]
+  );
   // Cap pixel ratio at 2 on desktop and 1.5 on phones
   const maxDpr =
     typeof window !== 'undefined'
@@ -212,6 +243,11 @@ export function App() {
     const onFirstUserGesture = () => {
       soundEngine.unlock();
       useGameStore.getState().setAudioUnlocked(true);
+      void initAnalytics().then((ok) => {
+        if (ok) {
+          track('quality_tier', { tier: useGameStore.getState().qualityTier });
+        }
+      });
     };
     window.addEventListener('keydown', onShortcutKey);
     window.addEventListener('pointerdown', onFirstUserGesture, { once: true });
@@ -290,17 +326,16 @@ export function App() {
             {/* Soft warm bounce fill so shaded cliff/barrier faces stay readable */}
             <directionalLight position={[220, 90, 260]} intensity={0.85} color="#ff9d76" />
 
-            {/* Fixed 60 Hz physics step (pauses cleanly on Pause menu or Portrait rotate gate) */}
+            {/* Fixed 60 Hz physics step (pauses cleanly on Pause, Evidence card, or Portrait rotate gate) */}
             <Physics
               gravity={[0, -9.81, 0]}
               timeStep={1 / 60}
-              paused={isPaused || isPortraitBlocked || racePhase === 'menu'}
+              paused={isPaused || isPortraitBlocked || prologueEvidenceOpen || racePhase === 'menu'}
             >
               <SplineTrack />
               <PlayerCar />
-              {RIVAL_CONFIGS.map((cfg) => (
-                <RivalCar key={cfg.id} config={cfg} />
-              ))}
+              {gameMode === 'race' &&
+                RIVAL_CONFIGS.map((cfg) => <RivalCar key={cfg.id} config={cfg} />)}
             </Physics>
 
             <WorldFx />
@@ -313,7 +348,11 @@ export function App() {
       </Canvas>
 
       <LoadingScreen shadersWarmed={shadersWarmed} />
-      <SessionOverlay onStartRaceWithFade={handleStartRaceWithFade} />
+      <SessionOverlay
+        onStartRaceWithFade={handleStartFromShowcase}
+        onConfirmDriverName={handleConfirmDriverName}
+      />
+      {sessionPhase === 'race' && gameMode === 'prologue' && <PrologueOverlay />}
       {sessionPhase === 'race' && <SpeedOverlay />}
       <Hud />
       <div className={`fade-curtain ${fadeActive ? 'visible' : ''}`} aria-hidden="true" />

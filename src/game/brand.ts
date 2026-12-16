@@ -5,7 +5,7 @@ import { TUNING } from './tuning';
  */
 export const GAME_TITLE = 'FAST AND CURIOUS';
 
-export const HERO_CAR_NAME = 'APEX GT-S';
+export const HERO_CAR_NAME = 'EMBER';
 
 export interface PaintSwatch {
   id: string;

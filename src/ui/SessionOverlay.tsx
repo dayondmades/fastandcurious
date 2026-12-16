@@ -4,6 +4,11 @@ import {
   PLAYER_PAINT_SWATCHES,
   getHeroCarStats,
 } from '../game/brand';
+import {
+  DEFAULT_DRIVER_NAME,
+  MAX_DRIVER_NAME_LEN,
+  sanitizeDriverNameInput,
+} from '../story/storySave';
 import { Wordmark } from './Wordmark';
 import { useGameStore, type QualityTier } from '../game/store';
 import { soundEngine } from '../audio';
@@ -12,9 +17,13 @@ import { IconSettings, IconVolumeOff, IconVolumeOn } from './HudIcons';
 
 interface SessionOverlayProps {
   onStartRaceWithFade: () => void;
+  onConfirmDriverName: (name: string) => void;
 }
 
-export function SessionOverlay({ onStartRaceWithFade }: SessionOverlayProps) {
+export function SessionOverlay({
+  onStartRaceWithFade,
+  onConfirmDriverName,
+}: SessionOverlayProps) {
   const sessionPhase = useGameStore((s) => s.sessionPhase);
   const audioUnlocked = useGameStore((s) => s.audioUnlocked);
   const setAudioUnlocked = useGameStore((s) => s.setAudioUnlocked);
@@ -28,11 +37,19 @@ export function SessionOverlay({ onStartRaceWithFade }: SessionOverlayProps) {
   const setMasterVolume = useGameStore((s) => s.setMasterVolume);
   const musicEnabled = useGameStore((s) => s.musicEnabled);
   const toggleMusicEnabled = useGameStore((s) => s.toggleMusicEnabled);
+  const analyticsEnabled = useGameStore((s) => s.analyticsEnabled);
+  const toggleAnalyticsEnabled = useGameStore((s) => s.toggleAnalyticsEnabled);
   const qualityTier = useGameStore((s) => s.qualityTier);
   const setQualityTier = useGameStore((s) => s.setQualityTier);
   const isPortraitBlocked = useGameStore((s) => s.isPortraitBlocked);
+  const storySave = useGameStore((s) => s.storySave);
+  const showNamePrompt = useGameStore((s) => s.showNamePrompt);
+  const closeNamePrompt = useGameStore((s) => s.closeNamePrompt);
+  const resetStoryProgress = useGameStore((s) => s.resetStoryProgress);
 
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [confirmResetOpen, setConfirmResetOpen] = useState(false);
+  const [driverNameInput, setDriverNameInput] = useState(DEFAULT_DRIVER_NAME);
   const stats = useMemo(() => getHeroCarStats(), []);
 
   const skipToShowcase = () => {
@@ -83,9 +100,9 @@ export function SessionOverlay({ onStartRaceWithFade }: SessionOverlayProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sessionPhase, audioUnlocked, isPortraitBlocked]);
 
-  // Desktop Enter key starts the game from Showcase (when Settings modal is closed)
+  // Desktop Enter key starts the game from Showcase (when modals are closed)
   useEffect(() => {
-    if (sessionPhase !== 'showcase' || settingsOpen || isPortraitBlocked) return;
+    if (sessionPhase !== 'showcase' || settingsOpen || showNamePrompt || isPortraitBlocked) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.code === 'Enter') {
         e.preventDefault();
@@ -96,7 +113,14 @@ export function SessionOverlay({ onStartRaceWithFade }: SessionOverlayProps) {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [sessionPhase, settingsOpen, isPortraitBlocked, onStartRaceWithFade, setAudioUnlocked]);
+  }, [
+    sessionPhase,
+    settingsOpen,
+    showNamePrompt,
+    isPortraitBlocked,
+    onStartRaceWithFade,
+    setAudioUnlocked,
+  ]);
 
   if (isPortraitBlocked) return null;
 
@@ -222,14 +246,67 @@ export function SessionOverlay({ onStartRaceWithFade }: SessionOverlayProps) {
               onStartRaceWithFade();
             }}
           >
-            START GAME
+            {storySave.driverName ? 'CONTINUE' : 'START GAME'}
           </button>
         </div>
       </div>
 
-      {/* Settings Modal (Quality, Sound, Controls Hints) */}
+      {/* First-run "Who's driving?" modal (letters, numbers, spaces, max 16 chars, default "Driver") */}
+      {showNamePrompt && (
+        <div className="results-backdrop" role="dialog" aria-label="Who's driving?">
+          <form
+            className="results-card pause-card name-prompt-card"
+            onSubmit={(e) => {
+              e.preventDefault();
+              tryLockLandscapeOrientation();
+              soundEngine.unlock();
+              setAudioUnlocked(true);
+              onConfirmDriverName(driverNameInput);
+            }}
+          >
+            <div className="wordmark-center-row">
+              <Wordmark size="sm" />
+            </div>
+            <div className="results-eyebrow">PORT MARROW · DUSK</div>
+            <div className="results-headline name-prompt-title">WHO&apos;S DRIVING?</div>
+            <div className="name-input-wrap">
+              <input
+                type="text"
+                className="name-input"
+                value={driverNameInput}
+                maxLength={MAX_DRIVER_NAME_LEN}
+                placeholder={DEFAULT_DRIVER_NAME}
+                autoFocus
+                onChange={(e) => setDriverNameInput(sanitizeDriverNameInput(e.target.value))}
+                aria-label="Driver name"
+              />
+              <span className="name-char-count">
+                {driverNameInput.length}/{MAX_DRIVER_NAME_LEN}
+              </span>
+            </div>
+            <button type="submit" className="start-game-btn">
+              CONFIRM DRIVER
+            </button>
+            <button
+              type="button"
+              className="pause-secondary-btn"
+              onClick={closeNamePrompt}
+            >
+              BACK
+            </button>
+          </form>
+        </div>
+      )}
+
+      {/* Settings Modal (Quality, Sound, Controls Hints, Reset Story Progress) */}
       {settingsOpen && (
-        <div className="results-backdrop" onClick={() => setSettingsOpen(false)}>
+        <div
+          className="results-backdrop"
+          onClick={() => {
+            setConfirmResetOpen(false);
+            setSettingsOpen(false);
+          }}
+        >
           <div
             className="results-card pause-card"
             onClick={(e) => e.stopPropagation()}
@@ -282,6 +359,15 @@ export function SessionOverlay({ onStartRaceWithFade }: SessionOverlayProps) {
               MUSIC: {musicEnabled ? 'ON' : 'OFF'}
             </button>
 
+            <button
+              type="button"
+              className="pause-secondary-btn"
+              onClick={toggleAnalyticsEnabled}
+              aria-pressed={analyticsEnabled}
+            >
+              ANALYTICS: {analyticsEnabled ? 'ON' : 'OFF'}
+            </button>
+
             <div className="pause-setting-block">
               <span className="pause-setting-label">CONTROLS</span>
               <p className="controls-hint-copy">
@@ -294,10 +380,52 @@ export function SessionOverlay({ onStartRaceWithFade }: SessionOverlayProps) {
               </p>
             </div>
 
+            <div className="pause-setting-block">
+              <span className="pause-setting-label">STORY PROGRESS</span>
+              {!confirmResetOpen ? (
+                <button
+                  type="button"
+                  className="pause-leave-btn"
+                  onClick={() => setConfirmResetOpen(true)}
+                >
+                  RESET STORY PROGRESS
+                </button>
+              ) : (
+                <div className="reset-confirm-box">
+                  <p className="controls-hint-copy">
+                    Clear Driver name and prologue progress? Paint and audio settings stay saved.
+                  </p>
+                  <div className="reset-confirm-row">
+                    <button
+                      type="button"
+                      className="pause-leave-btn"
+                      onClick={() => {
+                        resetStoryProgress();
+                        setDriverNameInput(DEFAULT_DRIVER_NAME);
+                        setConfirmResetOpen(false);
+                      }}
+                    >
+                      CONFIRM RESET
+                    </button>
+                    <button
+                      type="button"
+                      className="pause-secondary-btn"
+                      onClick={() => setConfirmResetOpen(false)}
+                    >
+                      CANCEL
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+
             <button
               type="button"
               className="results-restart-btn"
-              onClick={() => setSettingsOpen(false)}
+              onClick={() => {
+                setConfirmResetOpen(false);
+                setSettingsOpen(false);
+              }}
             >
               DONE
             </button>

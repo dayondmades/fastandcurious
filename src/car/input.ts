@@ -4,6 +4,8 @@
  * Gamepad (standard mapping), and optional test autopilot.
  */
 
+import { trackControlsUsedOnce } from '../analytics/analytics';
+
 export interface CarControls {
   throttle: number; // 0..1
   brake: number; // 0..1
@@ -80,6 +82,7 @@ function recomputeTouchFlags() {
 }
 
 export function setTouchPointerDown(pointerId: number, key: TouchControlKey) {
+  trackControlsUsedOnce('touch');
   activePointers.set(pointerId, key);
   if (key === 'boost') {
     // Tap-to-boost toggles/latches boost cleanly on touch devices
@@ -245,6 +248,7 @@ let autopilotOverride: Partial<CarControls> | null = null;
 let listenersAttached = false;
 
 function handleKey(e: KeyboardEvent, isDown: boolean) {
+  let isDrivingKey = true;
   switch (e.code) {
     case 'KeyW':
     case 'ArrowUp':
@@ -273,6 +277,12 @@ function handleKey(e: KeyboardEvent, isDown: boolean) {
     case 'KeyR':
       keyState.reset = isDown;
       break;
+    default:
+      isDrivingKey = false;
+      break;
+  }
+  if (isDown && isDrivingKey) {
+    trackControlsUsedOnce('keyboard');
   }
 }
 

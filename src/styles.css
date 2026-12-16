@@ -1746,3 +1746,283 @@ body,
   justify-content: center;
   width: 100%;
 }
+
+/* ============================================================================
+   STORY TRACK, STEP 1: Who's Driving, Noir Radio HUD, Evidence Card
+   ============================================================================ */
+
+.name-prompt-card {
+  gap: 12px;
+}
+
+.name-prompt-title {
+  font-size: 24px;
+  letter-spacing: 0.08em;
+}
+
+.name-input-wrap {
+  position: relative;
+  width: 100%;
+}
+
+.name-input {
+  width: 100%;
+  min-height: 48px;
+  padding: 0 48px 0 14px;
+  border-radius: 10px;
+  border: 1px solid rgba(212, 162, 76, 0.48);
+  background: rgba(9, 14, 26, 0.9);
+  color: #f4efe6;
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  outline: none;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.name-input:focus {
+  border-color: #f97316;
+}
+
+.name-char-count {
+  position: absolute;
+  right: 12px;
+  top: 50%;
+  transform: translateY(-50%);
+  font-size: 10px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  color: rgba(212, 162, 76, 0.72);
+}
+
+.reset-confirm-box {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.reset-confirm-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+/* Prologue Radio Strip (top-center, clear of minimap, Pause, and bottom touch controls) */
+.prologue-hud {
+  position: fixed;
+  top: max(8px, env(safe-area-inset-top));
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 18;
+  pointer-events: none;
+  width: min(410px, calc(100vw - 216px));
+}
+
+.prologue-radio-card {
+  background: rgba(9, 14, 26, 0.84);
+  backdrop-filter: blur(10px);
+  border: 1px solid rgba(212, 162, 76, 0.36);
+  border-left: 3px solid #f97316;
+  border-radius: 10px;
+  padding: 8px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45);
+}
+
+.prologue-radio-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+
+.prologue-radio-channel {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  color: #d4a24c;
+}
+
+.prologue-step-pill {
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  color: #f97316;
+}
+
+.prologue-radio-lines {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.prologue-radio-line {
+  font-size: 12px;
+  line-height: 1.35;
+  color: #f4efe6;
+}
+
+.prologue-action-prompt {
+  margin-top: 2px;
+  padding-top: 5px;
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  color: #38bdf8;
+}
+
+/* Evidence Card */
+.evidence-card {
+  max-width: 440px;
+  border-color: rgba(212, 162, 76, 0.42);
+  background: rgba(11, 16, 29, 0.96);
+}
+
+.evidence-kicker {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.16em;
+  color: #d4a24c;
+  padding-bottom: 8px;
+  border-bottom: 1px solid rgba(212, 162, 76, 0.22);
+}
+
+.evidence-radio-quote {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.04);
+  border-left: 2px solid #f97316;
+  font-size: 12px;
+  line-height: 1.4;
+  color: rgba(244, 239, 230, 0.88);
+}
+
+.evidence-radio-quote strong {
+  color: #d4a24c;
+}
+
+.evidence-slots {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.evidence-slot {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 12px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+.evidence-slot.unlocked {
+  background: rgba(212, 162, 76, 0.08);
+  border-color: rgba(212, 162, 76, 0.46);
+}
+
+.evidence-slot.locked {
+  background: rgba(255, 255, 255, 0.025);
+  border-style: dashed;
+  border-color: rgba(255, 255, 255, 0.16);
+  opacity: 0.72;
+}
+
+.evidence-slot-icon {
+  width: 38px;
+  height: 38px;
+  border-radius: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  background: rgba(255, 255, 255, 0.06);
+  color: rgba(244, 239, 230, 0.55);
+}
+
+.evidence-slot-icon.key {
+  background: rgba(212, 162, 76, 0.18);
+  color: #d4a24c;
+}
+
+.evidence-slot-body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.evidence-slot-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+
+.evidence-slot-title {
+  font-size: 14px;
+  font-weight: 800;
+  color: #f4efe6;
+}
+
+.evidence-badge {
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  padding: 2px 7px;
+  border-radius: 999px;
+}
+
+.evidence-badge.unlocked {
+  background: rgba(249, 115, 22, 0.2);
+  color: #fb923c;
+}
+
+.evidence-badge.locked {
+  background: rgba(255, 255, 255, 0.08);
+  color: rgba(244, 239, 230, 0.6);
+}
+
+.evidence-slot-desc {
+  font-size: 12px;
+  line-height: 1.4;
+  color: rgba(244, 239, 230, 0.74);
+}
+
+@media (max-width: 960px) and (min-width: 741px) {
+  .prologue-hud {
+    left: max(96px, calc(env(safe-area-inset-left) + 84px));
+    transform: none;
+    width: min(350px, calc(100vw - 418px));
+  }
+}
+
+@media (max-width: 740px), (max-height: 380px) {
+  .prologue-hud {
+    width: min(320px, calc(100vw - 196px));
+  }
+  .prologue-radio-card {
+    padding: 6px 9px;
+    gap: 3px;
+  }
+  .prologue-radio-line {
+    font-size: 11px;
+  }
+  .prologue-action-prompt {
+    font-size: 10px;
+  }
+}

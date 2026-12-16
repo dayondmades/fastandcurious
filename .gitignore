@@ -4,5 +4,6 @@ dist/
 *.log
 .env
 .env.*
+!.env.example
 tools/blender-mcp-addon.py
 .firebase/

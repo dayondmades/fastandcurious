@@ -68,6 +68,8 @@ export function Hud() {
   const isPaused = useGameStore((s) => s.isPaused);
   const isPortraitBlocked = useGameStore((s) => s.isPortraitBlocked);
   const sessionPhase = useGameStore((s) => s.sessionPhase);
+  const gameMode = useGameStore((s) => s.gameMode);
+  const prologueEvidenceOpen = useGameStore((s) => s.prologueEvidenceOpen);
   const racePhase = useGameStore((s) => s.racePhase);
   const countdownSec = useGameStore((s) => s.countdownSec);
   const raceTimeSec = useGameStore((s) => s.raceTimeSec);
@@ -213,7 +215,7 @@ export function Hud() {
           {racePhase !== 'menu' && <TrackMinimap />}
         </div>
 
-        {racePhase !== 'menu' && (
+        {racePhase !== 'menu' && gameMode === 'race' ? (
           <div className="hud-race-panel">
             <div className="hud-race-stat">
               <span className="hud-race-label">POS</span>
@@ -240,6 +242,8 @@ export function Hud() {
               <span className="hud-race-value mono best">{formatLapTime(bestLapSec)}</span>
             </div>
           </div>
+        ) : (
+          <div />
         )}
 
         <div className="hud-actions">
@@ -700,6 +704,7 @@ export function Hud() {
       {/* Mobile multi-touch controls (landscape-only): left thumb tilt gauge or pads, right thumb pedals */}
       {touchUiVisible &&
         !isPortraitBlocked &&
+        !prologueEvidenceOpen &&
         racePhase !== 'finished' &&
         racePhase !== 'menu' &&
         !isPaused && (

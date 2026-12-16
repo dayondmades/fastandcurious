@@ -14,6 +14,8 @@ import { sampleControls, clearBoostLatch } from './input';
 import { playerCarState } from './carState';
 import { CarModel, type CarModelHandle } from './CarModel';
 import { SPLINE_TRACK, hasCrossedCheckpoint } from '../track/trackData';
+import { PROLOGUE_LESSONS } from '../story/cases/case01/prologue';
+import { track } from '../analytics/analytics';
 import {
   PLAYER_GRID_INDEX,
   TOTAL_LAPS,
@@ -102,16 +104,28 @@ export function PlayerCar() {
     prevPos: INITIAL_GRID_SPAWN.position.clone(),
     bannerText: null as string | null,
     bannerTimer: 0,
+    // Story Step 1: Prologue action-gated accumulators
+    prologueSteerAccum: 0,
+    prologueDriftAccum: 0,
+    prologueParkMovedM: 0,
+    prologueNitroTopped: false,
   });
 
   const placeOnGrid = () => {
     const body = chassisRef.current;
     if (!body) return;
-    const spawn = getGridSpawn(PLAYER_GRID_INDEX);
-    _resetQuat.setFromAxisAngle(_worldUp, spawn.yaw);
+    const st = useGameStore.getState();
+    const isPrologue = st.gameMode === 'prologue';
+    const spawnPos = isPrologue
+      ? SPLINE_TRACK.checkpoints[0].spawnPosition
+      : getGridSpawn(PLAYER_GRID_INDEX).position;
+    const spawnYaw = isPrologue
+      ? SPLINE_TRACK.checkpoints[0].spawnYaw
+      : getGridSpawn(PLAYER_GRID_INDEX).yaw;
+    _resetQuat.setFromAxisAngle(_worldUp, spawnYaw);
 
     body.setTranslation(
-      { x: spawn.position.x, y: spawn.position.y, z: spawn.position.z },
+      { x: spawnPos.x, y: spawnPos.y, z: spawnPos.z },
       true
     );
     body.setRotation(
@@ -123,7 +137,7 @@ export function PlayerCar() {
 
     sim.current.currentSteer = 0;
     sim.current.rearGripFactor = 1.0;
-    sim.current.boostCharge = 35;
+    sim.current.boostCharge = isPrologue ? 45 : 35;
     sim.current.isBoosting = false;
     sim.current.wasBoosting = false;
     sim.current.isDrifting = false;
@@ -135,8 +149,9 @@ export function PlayerCar() {
     sim.current.badStateTimer = 0;
     sim.current.stuckTimer = 0;
     sim.current.isWrongWay = false;
-    sim.current.racePhase = useGameStore.getState().racePhase === 'menu' ? 'menu' : 'countdown';
-    sim.current.countdownSec = 3.2;
+    sim.current.racePhase =
+      st.racePhase === 'menu' ? 'menu' : isPrologue ? 'racing' : 'countdown';
+    sim.current.countdownSec = isPrologue ? 0 : 3.2;
     sim.current.raceTimeSec = 0;
     sim.current.lap = 1;
     sim.current.lapTimeSec = 0;
@@ -144,9 +159,13 @@ export function PlayerCar() {
     sim.current.lastLapSec = null;
     sim.current.nextCheckpoint = 1;
     sim.current.lastCheckpointIndex = 0;
-    sim.current.prevPos.copy(spawn.position);
+    sim.current.prevPos.copy(spawnPos);
     sim.current.bannerText = null;
     sim.current.bannerTimer = 0;
+    sim.current.prologueSteerAccum = 0;
+    sim.current.prologueDriftAccum = 0;
+    sim.current.prologueParkMovedM = 0;
+    sim.current.prologueNitroTopped = false;
   };
 
   const resetCarToCheckpoint = (checkpointIdx = sim.current.lastCheckpointIndex) => {
@@ -289,8 +308,13 @@ export function PlayerCar() {
       return;
     }
 
-    // Freeze simulation cleanly while paused, on title menu, or held vertically on mobile
-    if (storeState.isPaused || storeState.isPortraitBlocked || storeState.racePhase === 'menu') {
+    // Freeze simulation cleanly while paused, on title menu, evidence card open, or held vertically on mobile
+    if (
+      storeState.isPaused ||
+      storeState.isPortraitBlocked ||
+      storeState.prologueEvidenceOpen ||
+      storeState.racePhase === 'menu'
+    ) {
       return;
     }
 
@@ -438,10 +462,11 @@ export function PlayerCar() {
       sim.current.stuckTimer = Math.max(0, sim.current.stuckTimer - dt * 2.5);
     }
 
-    // Ordered checkpoint detection (prevents lap skipping)
+    // Ordered checkpoint detection (active in full race mode; skipped in Prologue tutorial)
     const totalCps = SPLINE_TRACK.checkpoints.length;
     const expectedCp = SPLINE_TRACK.checkpoints[sim.current.nextCheckpoint];
     if (
+      storeState.gameMode === 'race' &&
       sim.current.racePhase === 'racing' &&
       expectedCp &&
       hasCrossedCheckpoint(sim.current.prevPos, _currPos, expectedCp)
@@ -466,6 +491,11 @@ export function PlayerCar() {
           const finalStandings = computeStandings();
           const myRank = finalStandings.find((s) => s.isPlayer)?.position ?? 1;
           playerCarState.positionRank = myRank;
+          track('race_finish', {
+            position: myRank,
+            lap_time_sec: sim.current.bestLapSec ?? finishedTime,
+            laps: TOTAL_LAPS,
+          });
           useGameStore.getState().setTelemetry({
             racePhase: 'finished',
             raceTimeSec: sim.current.raceTimeSec,
@@ -727,6 +757,57 @@ export function PlayerCar() {
       sim.current.impactShake = Math.max(sim.current.impactShake, 0.22);
     }
     sim.current.impactShake = Math.max(0, sim.current.impactShake - dt * 3.4);
+
+    // Story Step 1: Prologue "Dusk" action-gated lesson progression (never timer-based!)
+    if (storeState.gameMode === 'prologue' && !storeState.prologueEvidenceOpen) {
+      const lessonIdx = storeState.storySave.prologueLessonIndex;
+      const lesson = PROLOGUE_LESSONS[lessonIdx];
+      if (lesson) {
+        if (lesson.id === 'gas') {
+          if (controls.throttle > 0.25 && forwardSpeed > 7.5) {
+            storeState.advancePrologueLesson();
+          }
+        } else if (lesson.id === 'steer') {
+          if (Math.abs(controls.steer) > 0.3 && horizSpeedMs > 4.0) {
+            sim.current.prologueSteerAccum += dt;
+            if (sim.current.prologueSteerAccum >= 0.45) {
+              sim.current.prologueSteerAccum = 0;
+              storeState.advancePrologueLesson();
+            }
+          }
+        } else if (lesson.id === 'brake_reverse') {
+          if (controls.brake > 0.25 && forwardSpeed < -2.0) {
+            storeState.advancePrologueLesson();
+          }
+        } else if (lesson.id === 'drift') {
+          if (sim.current.isDrifting && Math.abs(lateralSpeed) >= 1.6) {
+            sim.current.prologueDriftAccum += dt;
+            if (sim.current.prologueDriftAccum >= 0.35) {
+              sim.current.prologueDriftAccum = 0;
+              storeState.advancePrologueLesson();
+            }
+          }
+        } else if (lesson.id === 'nitro') {
+          if (!sim.current.prologueNitroTopped) {
+            sim.current.boostCharge = Math.max(sim.current.boostCharge, 55);
+            sim.current.prologueNitroTopped = true;
+          }
+          if (sim.current.isBoosting && horizSpeedMs > 8.0) {
+            sim.current.prologueParkMovedM = 0;
+            storeState.advancePrologueLesson();
+          }
+        } else if (lesson.id === 'park') {
+          sim.current.prologueParkMovedM += horizSpeedMs * dt;
+          if (
+            sim.current.prologueParkMovedM >= 15 &&
+            horizSpeedMs < 0.55 &&
+            controls.throttle === 0
+          ) {
+            storeState.triggerPrologueEvidence();
+          }
+        }
+      }
+    }
 
     const com = body.localCom();
     playerCarState.position.set(pos.x, pos.y, pos.z);

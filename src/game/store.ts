@@ -7,8 +7,23 @@ import {
   type StandingEntry,
 } from './raceRegistry';
 import { PLAYER_PAINT_SWATCHES } from './brand';
+import {
+  clearStorySave,
+  finalizeDriverName,
+  loadStorySave,
+  saveStorySave,
+} from '../story/storySave';
+import { PROLOGUE_LESSONS, PROLOGUE_META } from '../story/cases/case01/prologue';
+import type { StorySaveData } from '../story/types';
+import {
+  initAnalytics,
+  isAnalyticsEnabled,
+  setAnalyticsEnabled,
+  track,
+} from '../analytics/analytics';
 
 export type SessionPhase = 'boot' | 'loading' | 'intro' | 'showcase' | 'race';
+export type GameMode = 'prologue' | 'race';
 export type RacePhase = 'menu' | 'countdown' | 'racing' | 'finished';
 export type CameraMode = 'third' | 'first';
 export type QualityTier = 'low' | 'medium' | 'high';
@@ -79,6 +94,10 @@ export interface TelemetryState {
   loadStageText: string;
   loadError: string | null;
   playerPaint: string;
+  gameMode: GameMode;
+  storySave: StorySaveData;
+  showNamePrompt: boolean;
+  prologueEvidenceOpen: boolean;
   racePhase: RacePhase;
   countdownSec: number; // 3.0 -> 0.0 during countdown
   raceTimeSec: number;
@@ -103,6 +122,7 @@ export interface TelemetryState {
   audioMuted: boolean;
   masterVolume: number;
   musicEnabled: boolean;
+  analyticsEnabled: boolean;
   showFps: boolean;
   fps: number;
   drawCalls: number;
@@ -125,6 +145,7 @@ export interface TelemetryState {
         | 'toggleAudioMuted'
         | 'setMasterVolume'
         | 'toggleMusicEnabled'
+        | 'toggleAnalyticsEnabled'
         | 'toggleShowFps'
         | 'setSessionPhase'
         | 'markIntroSeen'
@@ -132,6 +153,14 @@ export interface TelemetryState {
         | 'setLoadState'
         | 'setPlayerPaint'
         | 'startGame'
+        | 'startPrologue'
+        | 'openNamePrompt'
+        | 'closeNamePrompt'
+        | 'submitDriverName'
+        | 'advancePrologueLesson'
+        | 'triggerPrologueEvidence'
+        | 'finishPrologueAndReturn'
+        | 'resetStoryProgress'
       >
     >
   ) => void;
@@ -148,6 +177,7 @@ export interface TelemetryState {
   toggleAudioMuted: () => void;
   setMasterVolume: (vol: number) => void;
   toggleMusicEnabled: () => void;
+  toggleAnalyticsEnabled: () => void;
   toggleShowFps: () => void;
   setSessionPhase: (phase: SessionPhase) => void;
   markIntroSeen: () => void;
@@ -155,6 +185,14 @@ export interface TelemetryState {
   setLoadState: (progress: number, stageText: string, error?: string | null) => void;
   setPlayerPaint: (hex: string) => void;
   startGame: () => void;
+  startPrologue: () => void;
+  openNamePrompt: () => void;
+  closeNamePrompt: () => void;
+  submitDriverName: (rawName: string) => void;
+  advancePrologueLesson: () => void;
+  triggerPrologueEvidence: () => void;
+  finishPrologueAndReturn: () => void;
+  resetStoryProgress: () => void;
 }
 
 const isCoarsePointerDevice =
@@ -182,6 +220,10 @@ export const useGameStore = create<TelemetryState>((set) => ({
   loadStageText: 'Initializing engine...',
   loadError: null,
   playerPaint: readStoredString('fc-player-paint', PLAYER_PAINT_SWATCHES[0].hex),
+  gameMode: 'race',
+  storySave: loadStorySave(),
+  showNamePrompt: false,
+  prologueEvidenceOpen: false,
   racePhase: 'countdown',
   countdownSec: 3.2,
   raceTimeSec: 0,
@@ -207,6 +249,7 @@ export const useGameStore = create<TelemetryState>((set) => ({
   audioMuted: readStoredBool('apex-dusk-muted', false),
   masterVolume: readStoredNumber('apex-dusk-volume', 0.75),
   musicEnabled: readStoredBool('fc-music-enabled', true),
+  analyticsEnabled: isAnalyticsEnabled(),
   showFps: false,
   fps: 60,
   drawCalls: 0,
@@ -248,6 +291,7 @@ export const useGameStore = create<TelemetryState>((set) => ({
     resetRaceRegistry();
     set((s) => ({
       isPaused: false,
+      prologueEvidenceOpen: false,
       sessionPhase: 'showcase',
       racePhase: 'countdown',
       countdownSec: 3.2,
@@ -273,6 +317,8 @@ export const useGameStore = create<TelemetryState>((set) => ({
     resetRaceRegistry();
     set((s) => ({
       isPaused: false,
+      prologueEvidenceOpen: false,
+      gameMode: 'race',
       sessionPhase: 'race',
       racePhase: 'countdown',
       countdownSec: 3.2,
@@ -294,12 +340,110 @@ export const useGameStore = create<TelemetryState>((set) => ({
       raceNonce: s.raceNonce + 1,
     }));
   },
+  startPrologue: () => {
+    resetRaceRegistry();
+    set((s) => ({
+      isPaused: false,
+      showNamePrompt: false,
+      prologueEvidenceOpen: false,
+      gameMode: 'prologue',
+      sessionPhase: 'race',
+      racePhase: 'racing',
+      countdownSec: 0,
+      raceTimeSec: 0,
+      position: 1,
+      lap: 1,
+      lapTimeSec: 0,
+      bestLapSec: null,
+      lastLapSec: null,
+      nextCheckpoint: 1,
+      lastCheckpointIndex: 0,
+      bannerText: null,
+      standings: [],
+      boost: 45,
+      speedKmh: 0,
+      autoResetCountdown: 0,
+      isWrongWay: false,
+      stuckCountdown: 0,
+      raceNonce: s.raceNonce + 1,
+    }));
+  },
+  openNamePrompt: () => set({ showNamePrompt: true }),
+  closeNamePrompt: () => set({ showNamePrompt: false }),
+  submitDriverName: (rawName: string) => {
+    const cleanName = finalizeDriverName(rawName);
+    set((s) => {
+      const nextSave: StorySaveData = {
+        ...s.storySave,
+        driverName: cleanName,
+      };
+      saveStorySave(nextSave);
+      return { storySave: nextSave, showNamePrompt: false };
+    });
+  },
+  advancePrologueLesson: () =>
+    set((s) => {
+      const nextIdx = Math.min(
+        PROLOGUE_LESSONS.length - 1,
+        s.storySave.prologueLessonIndex + 1
+      );
+      if (nextIdx === s.storySave.prologueLessonIndex) return s;
+      const nextSave: StorySaveData = {
+        ...s.storySave,
+        prologueLessonIndex: nextIdx,
+      };
+      saveStorySave(nextSave);
+      return { storySave: nextSave };
+    }),
+  triggerPrologueEvidence: () =>
+    set((s) => {
+      const clueId = PROLOGUE_META.rewardClueId;
+      const clues = s.storySave.unlockedClueIds.includes(clueId)
+        ? s.storySave.unlockedClueIds
+        : [...s.storySave.unlockedClueIds, clueId];
+      const nextSave: StorySaveData = {
+        ...s.storySave,
+        prologueCompleted: true,
+        prologueLessonIndex: PROLOGUE_LESSONS.length - 1,
+        unlockedClueIds: clues,
+      };
+      saveStorySave(nextSave);
+      track('prologue_complete');
+      return { storySave: nextSave, prologueEvidenceOpen: true };
+    }),
+  finishPrologueAndReturn: () => {
+    resetRaceRegistry();
+    set((s) => ({
+      prologueEvidenceOpen: false,
+      isPaused: false,
+      sessionPhase: 'showcase',
+      gameMode: 'race',
+      racePhase: 'countdown',
+      raceNonce: s.raceNonce + 1,
+    }));
+  },
+  resetStoryProgress: () => {
+    const fresh = clearStorySave();
+    resetRaceRegistry();
+    set((s) => ({
+      storySave: fresh,
+      showNamePrompt: false,
+      prologueEvidenceOpen: false,
+      isPaused: false,
+      sessionPhase: s.sessionPhase === 'race' && s.gameMode === 'prologue' ? 'showcase' : s.sessionPhase,
+      gameMode: 'race',
+      raceNonce: s.raceNonce + 1,
+    }));
+  },
   setTouchUiVisible: (visible) => set({ touchUiVisible: visible }),
   setTiltSteeringState: (enabled) => set({ tiltSteeringEnabled: enabled }),
   setPortraitBlocked: (blocked) => set({ isPortraitBlocked: blocked }),
   toggleCameraMode: () =>
     set((s) => ({ cameraMode: s.cameraMode === 'third' ? 'first' : 'third' })),
-  setQualityTier: (tier) => set({ qualityTier: tier }),
+  setQualityTier: (tier) => {
+    set({ qualityTier: tier });
+    track('quality_tier', { tier });
+  },
   toggleAudioMuted: () =>
     set((s) => {
       const next = !s.audioMuted;
@@ -328,6 +472,15 @@ export const useGameStore = create<TelemetryState>((set) => ({
         // Ignore
       }
       return { musicEnabled: next };
+    }),
+  toggleAnalyticsEnabled: () =>
+    set((s) => {
+      const next = !s.analyticsEnabled;
+      setAnalyticsEnabled(next);
+      if (next && s.audioUnlocked) {
+        void initAnalytics();
+      }
+      return { analyticsEnabled: next };
     }),
   toggleShowFps: () => set((s) => ({ showFps: !s.showFps })),
   setSessionPhase: (phase) => set({ sessionPhase: phase }),
