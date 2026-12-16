@@ -23,11 +23,11 @@ export const PLAYER_PAINT_SWATCHES: PaintSwatch[] = [
 ];
 
 export const LOADING_TIPS: string[] = [
-  'Drift through corners to charge your Nitro bar.',
-  'Brake before the 100m board entering Canyon Hairpin.',
-  'Press C or tap Camera to switch between 1st-person Hood and 3rd-person Chase.',
-  'Tilt steering auto-calibrates — tap Recenter anytime to adjust your grip.',
-  'Use Nitro on the Start Straight and Fast Finish to pass rivals.',
+  'Drift corners to charge your Nitro.',
+  'Brake before the 100m hairpin board.',
+  'Press C to switch camera view.',
+  'Tap Recenter anytime to adjust tilt.',
+  'Save Nitro for the long straights.',
 ];
 
 export interface CarStatBar {

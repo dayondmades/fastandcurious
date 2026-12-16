@@ -1,11 +1,26 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useGLTF } from '@react-three/drei';
-import { LOADING_TIPS } from '../game/brand';
-import { Wordmark } from './Wordmark';
+import { GAME_TITLE, LOADING_TIPS } from '../game/brand';
 import { useGameStore } from '../game/store';
 import { SPLINE_TRACK } from '../track/trackData';
 
 const MIN_LOADING_MS = 1500;
+const HOLD_AT_100_MS = 300;
+const FADE_OUT_MS = 600;
+
+const NOIR_STATUS_LINES = [
+  'LIGHTS ON.',
+  'STARTING THE ENGINE.',
+  'THE CITY IS WAKING.',
+  'ALMOST DARK.',
+] as const;
+
+function statusIndexForProgress(pct: number): number {
+  if (pct < 26) return 0;
+  if (pct < 56) return 1;
+  if (pct < 86) return 2;
+  return 3;
+}
 
 interface LoadingScreenProps {
   shadersWarmed: boolean;
@@ -14,23 +29,85 @@ interface LoadingScreenProps {
 export function LoadingScreen({ shadersWarmed }: LoadingScreenProps) {
   const sessionPhase = useGameStore((s) => s.sessionPhase);
   const loadProgress = useGameStore((s) => s.loadProgress);
-  const loadStageText = useGameStore((s) => s.loadStageText);
   const loadError = useGameStore((s) => s.loadError);
+
   const [tipIndex, setTipIndex] = useState(0);
   const [retryNonce, setRetryNonce] = useState(0);
   const [assetsReady, setAssetsReady] = useState(false);
   const [loadStartMs, setLoadStartMs] = useState(() => performance.now());
+  const [displayedProgress, setDisplayedProgress] = useState(0);
+  const [statusIdx, setStatusIdx] = useState(0);
+  const [fadingOut, setFadingOut] = useState(false);
+  const [unmountedAfterFade, setUnmountedAfterFade] = useState(false);
 
-  // Rotate tip line every 3 seconds
+  const targetProgressRef = useRef(0);
+  const displayedRef = useRef(0);
+  const lastStatusSwapMsRef = useRef(0);
+
+  // Sync monotonic target progress (never jumps backward unless retrying)
   useEffect(() => {
-    if (sessionPhase !== 'boot' && sessionPhase !== 'loading') return;
+    targetProgressRef.current = Math.max(targetProgressRef.current, Math.min(100, loadProgress));
+  }, [loadProgress]);
+
+  // Reset monotonic refs on retry
+  useEffect(() => {
+    if (retryNonce === 0) return;
+    targetProgressRef.current = 0;
+    displayedRef.current = 0;
+    setDisplayedProgress(0);
+    setStatusIdx(0);
+    setFadingOut(false);
+    setUnmountedAfterFade(false);
+  }, [retryNonce]);
+
+  const isActive =
+    (sessionPhase === 'boot' || sessionPhase === 'loading' || fadingOut) && !unmountedAfterFade;
+
+  // Smoothly ease displayed progress toward real loadProgress (never backward)
+  useEffect(() => {
+    if (!isActive || loadError) return;
+    let rafId = 0;
+    let lastTs = performance.now();
+
+    const tick = (now: number) => {
+      const dt = Math.min(0.05, (now - lastTs) / 1000);
+      lastTs = now;
+      const target = targetProgressRef.current;
+      const current = displayedRef.current;
+      if (target > current) {
+        const next =
+          target - current < 0.25 ? target : current + (target - current) * Math.min(1, dt * 7.5);
+        displayedRef.current = Math.max(current, Math.min(100, next));
+        setDisplayedProgress(displayedRef.current);
+      }
+
+      // Throttle status line band updates (~2.5s cadence, advancing cleanly with progress)
+      const desiredBand = statusIndexForProgress(displayedRef.current);
+      setStatusIdx((prev) => {
+        if (desiredBand > prev && now - lastStatusSwapMsRef.current >= 900) {
+          lastStatusSwapMsRef.current = now;
+          return prev + 1;
+        }
+        return prev;
+      });
+
+      rafId = window.requestAnimationFrame(tick);
+    };
+
+    rafId = window.requestAnimationFrame(tick);
+    return () => window.cancelAnimationFrame(rafId);
+  }, [isActive, loadError]);
+
+  // Rotate gameplay tip every ~6 seconds
+  useEffect(() => {
+    if (!isActive) return;
     const id = window.setInterval(() => {
       setTipIndex((i) => (i + 1) % LOADING_TIPS.length);
-    }, 3000);
+    }, 6000);
     return () => window.clearInterval(id);
-  }, [sessionPhase]);
+  }, [isActive]);
 
-  // Run real asset loading pipeline on BOOT / LOADING / Retry
+  // Run real asset loading pipeline on BOOT / LOADING / Retry (logic unchanged)
   useEffect(() => {
     if (sessionPhase !== 'boot' && sessionPhase !== 'loading') return;
 
@@ -39,6 +116,7 @@ export function LoadingScreen({ shadersWarmed }: LoadingScreenProps) {
     store.setSessionPhase('loading');
     setAssetsReady(false);
     setLoadStartMs(performance.now());
+    lastStatusSwapMsRef.current = performance.now();
     store.setLoadState(4, 'Loading hero vehicle model (car.glb)...', null);
 
     (async () => {
@@ -102,64 +180,144 @@ export function LoadingScreen({ shadersWarmed }: LoadingScreenProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [retryNonce]);
 
-  // Complete loading once BOTH real assets + shader warm-up are done AND min 1.5s elapsed
+  // Complete loading once BOTH real assets + shader warm-up are done AND min 1.5s elapsed:
+  // Hold 300ms at 100%, then fade out over 600ms into the intro (never flash white).
   useEffect(() => {
     if (sessionPhase !== 'loading' || !assetsReady || loadError) return;
 
-    const finish = () => {
-      const store = useGameStore.getState();
-      store.setLoadState(100, 'Ready to race');
-      // Always route to the Intro / Press-Any-Key gate on a fresh page load so audio unlocks cleanly
-      store.setSessionPhase('intro');
-    };
+    let holdTimer = 0;
+    let fadeTimer = 0;
 
     const elapsed = performance.now() - loadStartMs;
     const waitMs = Math.max(shadersWarmed ? 180 : 420, MIN_LOADING_MS - elapsed);
 
-    const timer = window.setTimeout(finish, waitMs);
-    return () => window.clearTimeout(timer);
+    const readyTimer = window.setTimeout(() => {
+      const store = useGameStore.getState();
+      store.setLoadState(100, 'Ready to race');
+      targetProgressRef.current = 100;
+      displayedRef.current = 100;
+      setDisplayedProgress(100);
+      setStatusIdx(3);
+
+      holdTimer = window.setTimeout(() => {
+        setFadingOut(true);
+        useGameStore.getState().setSessionPhase('intro');
+        fadeTimer = window.setTimeout(() => {
+          setUnmountedAfterFade(true);
+          setFadingOut(false);
+        }, FADE_OUT_MS);
+      }, HOLD_AT_100_MS);
+    }, waitMs);
+
+    return () => {
+      window.clearTimeout(readyTimer);
+      window.clearTimeout(holdTimer);
+      window.clearTimeout(fadeTimer);
+    };
   }, [sessionPhase, assetsReady, shadersWarmed, loadError, loadStartMs]);
 
-  if (sessionPhase !== 'boot' && sessionPhase !== 'loading') return null;
+  if (!isActive) return null;
+
+  const pctRounded = Math.round(displayedProgress);
 
   return (
-    <div className="session-loading-screen" role="status" aria-live="polite">
-      <div className="loading-card">
-        <div className="loading-kicker">SUNSET CIRCUIT</div>
-        <Wordmark size="lg" animated />
+    <div
+      className={`noir-loader-screen ${fadingOut ? 'fading-out' : ''}`}
+      aria-label={GAME_TITLE}
+    >
+      {/* Atmosphere: subtle radial vignette, CSS film grain, faint horizon glow, low skyline */}
+      <div className="noir-loader-vignette" aria-hidden="true" />
+      <div className="noir-loader-grain" aria-hidden="true" />
+      <div className="noir-loader-horizon" aria-hidden="true" />
+
+      <svg
+        className="noir-loader-skyline"
+        viewBox="0 0 1200 180"
+        preserveAspectRatio="none"
+        aria-hidden="true"
+      >
+        {/* Minimalist dark navy harbour skyline shapes */}
+        <path
+          d="M0 180 L0 124 L68 124 L68 96 L118 96 L118 130 L176 130 L176 82 L226 82 L226 118 L294 118 L294 104 L352 104 L352 136 L430 136 L430 92 L478 92 L478 126 L560 126 L560 112 L624 112 L624 134 L710 134 L710 88 L762 88 L762 122 L836 122 L836 100 L892 100 L892 132 L978 132 L978 78 L1034 78 L1034 118 L1116 118 L1116 106 L1200 106 L1200 180 Z"
+          fill="#0a1020"
+        />
+        {/* 4 tiny warm distant window lights */}
+        <rect x="196" y="100" width="3" height="3" fill="#d4a24c" fillOpacity="0.45" />
+        <rect x="450" y="108" width="3" height="2" fill="#f97316" fillOpacity="0.38" />
+        <rect x="734" y="102" width="3" height="3" fill="#d4a24c" fillOpacity="0.4" />
+        <rect x="1004" y="94" width="3" height="3" fill="#f97316" fillOpacity="0.35" />
+      </svg>
+
+      {/* Main optically centered stack (no card, no box, no border) */}
+      <div className="noir-loader-center">
+        <div className="noir-loader-emblem-wrap">
+          <div className="noir-loader-emblem-glow" aria-hidden="true" />
+          <img
+            src="/favicon.svg"
+            alt=""
+            className="noir-loader-emblem"
+            width={84}
+            height={84}
+          />
+        </div>
+
+        <div className="noir-loader-wordmark" aria-label={GAME_TITLE}>
+          <span className="noir-loader-wm-fast">FAST</span>
+          <span className="noir-loader-wm-and">and</span>
+          <span className="noir-loader-wm-curious">CURIOUS</span>
+        </div>
 
         {loadError ? (
-          <div className="loading-error-box">
-            <p className="loading-error-msg">{loadError}</p>
+          <div className="noir-loader-error" role="alert">
+            <p className="noir-loader-error-msg">{loadError}</p>
             <button
               type="button"
-              className="primary-cta-btn"
+              className="noir-primary-btn"
               onClick={() => setRetryNonce((n) => n + 1)}
             >
-              RETRY LOAD
+              RETRY
             </button>
           </div>
         ) : (
           <>
-            <div className="loading-bar-wrap">
-              <div className="loading-bar-meta">
-                <span className="loading-stage-label">{loadStageText}</span>
-                <span className="loading-pct">{Math.round(loadProgress)}%</span>
-              </div>
-              <div className="loading-bar-track">
-                <div
-                  className="loading-bar-fill"
-                  style={{ width: `${Math.max(4, Math.min(100, loadProgress))}%` }}
-                />
+            <div
+              className="noir-loader-track"
+              role="progressbar"
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-valuenow={pctRounded}
+              aria-label="Loading progress"
+            >
+              <div
+                className="noir-loader-fill"
+                style={{ width: `${Math.max(0, Math.min(100, displayedProgress))}%` }}
+              >
+                <span className="noir-loader-head" aria-hidden="true" />
               </div>
             </div>
 
-            <div className="loading-tip-row">
-              <span className="loading-tip-tag">TIP</span>
-              <span className="loading-tip-text">{LOADING_TIPS[tipIndex]}</span>
+            <div className="noir-loader-pct">
+              <span>{pctRounded}</span>
+              <span className="noir-loader-pct-sym">%</span>
+            </div>
+
+            <div className="noir-loader-status" aria-live="polite">
+              <span key={statusIdx} className="noir-loader-status-text">
+                {NOIR_STATUS_LINES[statusIdx]}
+              </span>
             </div>
           </>
         )}
+      </div>
+
+      {/* Bottom quiet tip + credit */}
+      <div className="noir-loader-bottom">
+        {!loadError && (
+          <p key={tipIndex} className="noir-loader-tip">
+            {LOADING_TIPS[tipIndex]}
+          </p>
+        )}
+        <div className="noir-loader-credit">A DAYOND MADES GAME</div>
       </div>
     </div>
   );

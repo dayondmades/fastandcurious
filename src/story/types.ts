@@ -81,4 +81,6 @@ export interface StorySaveData {
   completedChapterIds: string[];
   unlockedChapterIds: string[];
   unlockedClueIds: string[];
+  ch01ConsecutiveFails: number;
+  easierStoryRivals: boolean;
 }

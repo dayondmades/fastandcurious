@@ -28,6 +28,7 @@ import { Hud } from './ui/Hud';
 import { LoadingScreen } from './ui/LoadingScreen';
 import { SessionOverlay } from './ui/SessionOverlay';
 import { PrologueOverlay } from './ui/PrologueOverlay';
+import { FeedbackModal } from './ui/FeedbackModal';
 import { playerCarState } from './car/carState';
 import { useGameStore } from './game/store';
 import { initAnalytics, track } from './analytics/analytics';
@@ -145,6 +146,7 @@ export function App() {
   const touchUiVisible = useGameStore((s) => s.touchUiVisible);
   const sessionPhase = useGameStore((s) => s.sessionPhase);
   const gameMode = useGameStore((s) => s.gameMode);
+  const raceNonce = useGameStore((s) => s.raceNonce);
   const prologueEvidenceOpen = useGameStore((s) => s.prologueEvidenceOpen);
   const racePhase = useGameStore((s) => s.racePhase);
   const [shadersWarmed, setShadersWarmed] = useState(false);
@@ -224,6 +226,7 @@ export function App() {
     const detach = attachInputListeners();
     const onShortcutKey = (e: KeyboardEvent) => {
       const st = useGameStore.getState();
+      if (st.feedbackOpen) return;
       if (e.code === 'F3') {
         e.preventDefault();
         st.toggleShowFps();
@@ -332,7 +335,9 @@ export function App() {
               <SplineTrack />
               <PlayerCar />
               {gameMode !== 'prologue' &&
-                getActiveRivalConfigs().map((cfg) => <RivalCar key={`${cfg.id}-${cfg.name}`} config={cfg} />)}
+                getActiveRivalConfigs().map((cfg) => (
+                  <RivalCar key={`${cfg.id}-${cfg.name}-${raceNonce}`} config={cfg} />
+                ))}
             </Physics>
 
             <WorldFx />
@@ -352,6 +357,7 @@ export function App() {
       {sessionPhase === 'race' && gameMode === 'prologue' && <PrologueOverlay />}
       {sessionPhase === 'race' && <SpeedOverlay />}
       <Hud />
+      <FeedbackModal />
       <div className={`fade-curtain ${fadeActive ? 'visible' : ''}`} aria-hidden="true" />
     </div>
   );

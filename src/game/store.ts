@@ -121,6 +121,8 @@ export interface TelemetryState {
   storySave: StorySaveData;
   showNamePrompt: boolean;
   prologueEvidenceOpen: boolean;
+  feedbackOpen: boolean;
+  feedbackInitialRating: number | null;
   racePhase: RacePhase;
   countdownSec: number; // 3.0 -> 0.0 during countdown
   raceTimeSec: number;
@@ -183,10 +185,13 @@ export interface TelemetryState {
         | 'startPrologue'
         | 'startChapter01Race'
         | 'completeChapter01Race'
+        | 'toggleEasierStoryRivals'
         | 'leaveToStoryHub'
         | 'leaveToEvidenceBoard'
         | 'openNamePrompt'
         | 'closeNamePrompt'
+        | 'openFeedback'
+        | 'closeFeedback'
         | 'submitDriverName'
         | 'advancePrologueLesson'
         | 'triggerPrologueEvidence'
@@ -223,10 +228,13 @@ export interface TelemetryState {
   startPrologue: () => void;
   startChapter01Race: () => void;
   completeChapter01Race: (position: number) => void;
+  toggleEasierStoryRivals: () => void;
   leaveToStoryHub: () => void;
   leaveToEvidenceBoard: () => void;
   openNamePrompt: () => void;
   closeNamePrompt: () => void;
+  openFeedback: (initialRating?: number | null) => void;
+  closeFeedback: () => void;
   submitDriverName: (rawName: string) => void;
   advancePrologueLesson: () => void;
   triggerPrologueEvidence: () => void;
@@ -269,6 +277,8 @@ export const useGameStore = create<TelemetryState>((set) => ({
   storySave: loadStorySave(),
   showNamePrompt: false,
   prologueEvidenceOpen: false,
+  feedbackOpen: false,
+  feedbackInitialRating: null,
   racePhase: 'countdown',
   countdownSec: 3.2,
   raceTimeSec: 0,
@@ -303,30 +313,43 @@ export const useGameStore = create<TelemetryState>((set) => ({
   setTelemetry: (partial) => set(partial),
   triggerReset: () => set((s) => ({ resetNonce: s.resetNonce + 1, isPaused: false })),
   restartRace: () => {
-    resetRaceRegistry();
-    set((s) => ({
-      isPaused: false,
-      chapter01Outcome: 'none',
-      darioGapSec: null,
-      racePhase: 'countdown',
-      countdownSec: 3.2,
-      raceTimeSec: 0,
-      position: s.totalRacers,
-      lap: 1,
-      lapTimeSec: 0,
-      bestLapSec: null,
-      lastLapSec: null,
-      nextCheckpoint: 1,
-      lastCheckpointIndex: 0,
-      bannerText: null,
-      standings: [],
-      boost: 35,
-      speedKmh: 0,
-      autoResetCountdown: 0,
-      isWrongWay: false,
-      stuckCountdown: 0,
-      raceNonce: s.raceNonce + 1,
-    }));
+    set((s) => {
+      if (s.gameMode === 'chapter01') {
+        // Re-apply Chapter 1 grid so any Easier Rivals toggle change takes effect immediately on Retry
+        configureRaceGrid({
+          laps: CHAPTER_01_FIRST_LIGHT.laps,
+          rivalCount: CHAPTER_01_FIRST_LIGHT.rivals,
+          includeDario: true,
+          storyMode: true,
+          chapterKey: 'ch01',
+          easierRivals: s.storySave.easierStoryRivals,
+        });
+      }
+      resetRaceRegistry();
+      return {
+        isPaused: false,
+        chapter01Outcome: 'none',
+        darioGapSec: null,
+        racePhase: 'countdown',
+        countdownSec: 3.2,
+        raceTimeSec: 0,
+        position: s.totalRacers,
+        lap: 1,
+        lapTimeSec: 0,
+        bestLapSec: null,
+        lastLapSec: null,
+        nextCheckpoint: 1,
+        lastCheckpointIndex: 0,
+        bannerText: null,
+        standings: [],
+        boost: 35,
+        speedKmh: 0,
+        autoResetCountdown: 0,
+        isWrongWay: false,
+        stuckCountdown: 0,
+        raceNonce: s.raceNonce + 1,
+      };
+    });
   },
   setPaused: (paused) =>
     set((s) => (s.racePhase === 'menu' || s.racePhase === 'finished' ? s : { isPaused: paused })),
@@ -489,45 +512,49 @@ export const useGameStore = create<TelemetryState>((set) => ({
     }));
   },
   startChapter01Race: () => {
-    configureRaceGrid({
-      laps: CHAPTER_01_FIRST_LIGHT.laps,
-      rivalCount: CHAPTER_01_FIRST_LIGHT.rivals,
-      includeDario: true,
-      storyMode: true,
+    set((s) => {
+      configureRaceGrid({
+        laps: CHAPTER_01_FIRST_LIGHT.laps,
+        rivalCount: CHAPTER_01_FIRST_LIGHT.rivals,
+        includeDario: true,
+        storyMode: true,
+        chapterKey: 'ch01',
+        easierRivals: s.storySave.easierStoryRivals,
+      });
+      resetRaceRegistry();
+      track('chapter_start', { chapter: CHAPTER_01_FIRST_LIGHT.chapterId });
+      const totalRacers = CHAPTER_01_FIRST_LIGHT.rivals + 1;
+      return {
+        isPaused: false,
+        showNamePrompt: false,
+        prologueEvidenceOpen: false,
+        chapter01Outcome: 'none',
+        gameMode: 'chapter01',
+        sessionPhase: 'race',
+        racePhase: 'countdown',
+        darioGapSec: null,
+        countdownSec: 3.2,
+        raceTimeSec: 0,
+        totalLaps: CHAPTER_01_FIRST_LIGHT.laps,
+        totalRacers,
+        aiPaceMultiplier: 1.0,
+        position: totalRacers,
+        lap: 1,
+        lapTimeSec: 0,
+        bestLapSec: null,
+        lastLapSec: null,
+        nextCheckpoint: 1,
+        lastCheckpointIndex: 0,
+        bannerText: null,
+        standings: [],
+        boost: 35,
+        speedKmh: 0,
+        autoResetCountdown: 0,
+        isWrongWay: false,
+        stuckCountdown: 0,
+        raceNonce: s.raceNonce + 1,
+      };
     });
-    resetRaceRegistry();
-    track('chapter_start', { chapter: CHAPTER_01_FIRST_LIGHT.chapterId });
-    const totalRacers = CHAPTER_01_FIRST_LIGHT.rivals + 1;
-    set((s) => ({
-      isPaused: false,
-      showNamePrompt: false,
-      prologueEvidenceOpen: false,
-      chapter01Outcome: 'none',
-      gameMode: 'chapter01',
-      sessionPhase: 'race',
-      racePhase: 'countdown',
-      darioGapSec: null,
-      countdownSec: 3.2,
-      raceTimeSec: 0,
-      totalLaps: CHAPTER_01_FIRST_LIGHT.laps,
-      totalRacers,
-      aiPaceMultiplier: 1.0,
-      position: totalRacers,
-      lap: 1,
-      lapTimeSec: 0,
-      bestLapSec: null,
-      lastLapSec: null,
-      nextCheckpoint: 1,
-      lastCheckpointIndex: 0,
-      bannerText: null,
-      standings: [],
-      boost: 35,
-      speedKmh: 0,
-      autoResetCountdown: 0,
-      isWrongWay: false,
-      stuckCountdown: 0,
-      raceNonce: s.raceNonce + 1,
-    }));
   },
   completeChapter01Race: (position: number) => {
     track('chapter_complete', {
@@ -537,7 +564,12 @@ export const useGameStore = create<TelemetryState>((set) => ({
     const succeeded = position <= CHAPTER_01_FIRST_LIGHT.targetTopPosition;
     set((s) => {
       if (!succeeded) {
-        return { chapter01Outcome: 'failure' };
+        const nextSave: StorySaveData = {
+          ...s.storySave,
+          ch01ConsecutiveFails: s.storySave.ch01ConsecutiveFails + 1,
+        };
+        saveStorySave(nextSave);
+        return { storySave: nextSave, chapter01Outcome: 'failure' };
       }
       const completed = s.storySave.completedChapterIds.includes(CHAPTER_01_FIRST_LIGHT.chapterId)
         ? s.storySave.completedChapterIds
@@ -557,13 +589,39 @@ export const useGameStore = create<TelemetryState>((set) => ({
         completedChapterIds: completed,
         unlockedChapterIds: unlockedChapters,
         unlockedClueIds: unlockedClues,
+        ch01ConsecutiveFails: 0,
       };
       saveStorySave(nextSave);
       return { storySave: nextSave, chapter01Outcome: 'success' };
     });
   },
+  toggleEasierStoryRivals: () => {
+    set((s) => {
+      const next = !s.storySave.easierStoryRivals;
+      const nextSave: StorySaveData = {
+        ...s.storySave,
+        easierStoryRivals: next,
+      };
+      saveStorySave(nextSave);
+      track('story_easier_rivals', { enabled: next ? 1 : 0 });
+      return { storySave: nextSave };
+    });
+  },
   openNamePrompt: () => set({ showNamePrompt: true }),
   closeNamePrompt: () => set({ showNamePrompt: false }),
+  openFeedback: (initialRating = null) => {
+    track('feedback_open');
+    set((s) => ({
+      feedbackOpen: true,
+      feedbackInitialRating: initialRating,
+      // Pause the game automatically if opened during an active race
+      isPaused:
+        s.sessionPhase === 'race' && s.racePhase !== 'finished' && s.racePhase !== 'menu'
+          ? true
+          : s.isPaused,
+    }));
+  },
+  closeFeedback: () => set({ feedbackOpen: false, feedbackInitialRating: null }),
   submitDriverName: (rawName: string) => {
     const cleanName = finalizeDriverName(rawName);
     set((s) => {

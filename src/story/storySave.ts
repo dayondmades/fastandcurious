@@ -16,6 +16,8 @@ export function createDefaultStorySave(): StorySaveData {
     completedChapterIds: [],
     unlockedChapterIds: ['prologue-dusk'],
     unlockedClueIds: [],
+    ch01ConsecutiveFails: 0,
+    easierStoryRivals: false,
   };
 }
 
@@ -95,6 +97,12 @@ export function migrateStorySave(raw: unknown): StorySaveData {
     }
   }
 
+  const ch01ConsecutiveFails =
+    typeof obj.ch01ConsecutiveFails === 'number' && Number.isFinite(obj.ch01ConsecutiveFails)
+      ? Math.max(0, Math.floor(obj.ch01ConsecutiveFails))
+      : 0;
+  const easierStoryRivals = obj.easierStoryRivals === true;
+
   return {
     version: STORY_SAVE_VERSION,
     driverName,
@@ -103,6 +111,8 @@ export function migrateStorySave(raw: unknown): StorySaveData {
     completedChapterIds,
     unlockedChapterIds,
     unlockedClueIds,
+    ch01ConsecutiveFails,
+    easierStoryRivals,
   };
 }
 

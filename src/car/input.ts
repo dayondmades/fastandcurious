@@ -247,7 +247,16 @@ export async function setTiltSteeringEnabled(enabled: boolean): Promise<boolean>
 let autopilotOverride: Partial<CarControls> | null = null;
 let listenersAttached = false;
 
+function isTextEntryTarget(target: EventTarget | null): boolean {
+  if (!target || typeof (target as HTMLElement).tagName !== 'string') return false;
+  const tag = (target as HTMLElement).tagName.toUpperCase();
+  return tag === 'INPUT' || tag === 'TEXTAREA' || (target as HTMLElement).isContentEditable === true;
+}
+
 function handleKey(e: KeyboardEvent, isDown: boolean) {
+  if (isDown && isTextEntryTarget(e.target)) {
+    return;
+  }
   let isDrivingKey = true;
   switch (e.code) {
     case 'KeyW':

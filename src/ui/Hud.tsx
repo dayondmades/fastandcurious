@@ -29,6 +29,11 @@ import {
 import { CHAPTER_01_FIRST_LIGHT, DARIO_KADE_TUNING } from '../story/cases/case01/chapter01';
 import { getCase01Clue } from '../story/cases/case01/clues';
 import { getLapTimes } from '../game/raceRegistry';
+import { track } from '../analytics/analytics';
+import {
+  hasSeenFeedbackPrompt,
+  markFeedbackPromptSeen,
+} from '../feedback/feedbackService';
 import { NoirDialogueScene } from './NoirDialogueScene';
 import { darioNameplateState } from '../game/darioNameplate';
 
@@ -77,6 +82,8 @@ export function Hud() {
   const storySave = useGameStore((s) => s.storySave);
   const chapter01Outcome = useGameStore((s) => s.chapter01Outcome);
   const darioGapSec = useGameStore((s) => s.darioGapSec);
+  const toggleEasierStoryRivals = useGameStore((s) => s.toggleEasierStoryRivals);
+  const openFeedback = useGameStore((s) => s.openFeedback);
   const leaveToStoryHub = useGameStore((s) => s.leaveToStoryHub);
   const leaveToEvidenceBoard = useGameStore((s) => s.leaveToEvidenceBoard);
   const prologueEvidenceOpen = useGameStore((s) => s.prologueEvidenceOpen);
@@ -127,11 +134,15 @@ export function Hud() {
   );
   const [moreMenuOpen, setMoreMenuOpen] = useState(false);
   const [ch01ResultStage, setCh01ResultStage] = useState<'dialogue' | 'standings'>('dialogue');
+  const [promptVisible, setPromptVisible] = useState(false);
+  const [promptRating, setPromptRating] = useState<number>(0);
   const darioPlateRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     if (gameMode === 'chapter01' && racePhase === 'finished') {
       setCh01ResultStage('dialogue');
+      setPromptVisible(!hasSeenFeedbackPrompt());
+      setPromptRating(0);
     }
   }, [gameMode, racePhase]);
 
@@ -311,6 +322,12 @@ export function Hud() {
                       <span className="chapter-obj-gap">
                         DARIO {darioGapSec >= 0 ? `+${darioGapSec.toFixed(1)}s` : `${darioGapSec.toFixed(1)}s`}
                       </span>
+                    </>
+                  )}
+                  {storySave.easierStoryRivals && (
+                    <>
+                      <span className="chapter-obj-sep" aria-hidden="true">·</span>
+                      <span className="chapter-obj-easier">EASIER RIVALS</span>
                     </>
                   )}
                 </div>
@@ -603,6 +620,9 @@ export function Hud() {
                   CALIBRATE TILT CENTER
                 </button>
               )}
+              <button type="button" className="pause-secondary-btn" onClick={() => openFeedback()}>
+                FEEDBACK
+              </button>
               <button type="button" className="pause-secondary-btn" onClick={restartRace}>
                 RESTART
               </button>
@@ -696,6 +716,74 @@ export function Hud() {
                   </div>
                 ))}
               </div>
+
+              {/* Honest optional safety net after 2 consecutive Chapter 1 failures */}
+              {chapter01Outcome === 'failure' &&
+                (storySave.ch01ConsecutiveFails >= 2 || storySave.easierStoryRivals) && (
+                  <div className="noir-easier-row">
+                    <div className="noir-easier-copy">
+                      <span className="noir-easier-title">EASIER RIVALS</span>
+                      <span className="noir-easier-sub">
+                        Lowers Chapter 1 rival pace by 3% (saved, your choice)
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      className={`noir-easier-toggle ${storySave.easierStoryRivals ? 'on' : ''}`}
+                      onClick={toggleEasierStoryRivals}
+                      aria-pressed={storySave.easierStoryRivals}
+                    >
+                      {storySave.easierStoryRivals ? 'ON' : 'OFF'}
+                    </button>
+                  </div>
+                )}
+
+              {/* One-time post-Chapter 1 feedback prompt (never shown again once dismissed or submitted) */}
+              {promptVisible && (
+                <div className="feedback-prompt-card" aria-label="Rate Chapter 1">
+                  <div className="feedback-prompt-head">
+                    <span className="feedback-prompt-title">HOW WAS THAT?</span>
+                    <div className="feedback-rating-row compact" role="radiogroup" aria-label="Quick rating 1 to 5">
+                      {[1, 2, 3, 4, 5].map((n) => (
+                        <button
+                          key={n}
+                          type="button"
+                          role="radio"
+                          aria-checked={promptRating === n}
+                          className={`feedback-rating-btn compact ${promptRating === n ? 'active' : ''}`}
+                          onClick={() => setPromptRating(n)}
+                        >
+                          {n}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  <div className="feedback-prompt-actions">
+                    <button
+                      type="button"
+                      className="feedback-prompt-more"
+                      onClick={() => {
+                        markFeedbackPromptSeen();
+                        setPromptVisible(false);
+                        openFeedback(promptRating || null);
+                      }}
+                    >
+                      TELL US MORE
+                    </button>
+                    <button
+                      type="button"
+                      className="dossier-text-back"
+                      onClick={() => {
+                        markFeedbackPromptSeen();
+                        setPromptVisible(false);
+                        track('feedback_prompt_dismiss');
+                      }}
+                    >
+                      NOT NOW
+                    </button>
+                  </div>
+                </div>
+              )}
 
               <div className="noir-standings-actions">
                 {chapter01Outcome === 'success' ? (

@@ -1,6 +1,10 @@
 import * as THREE from 'three';
 import { SPLINE_TRACK } from '../track/trackData';
-import { STORY_RIVAL_TUNING } from '../story/storyRivalTuning';
+import {
+  STORY_RIVAL_TUNING,
+  getStoryChapterPaceMultiplier,
+  type StoryChapterDifficultyKey,
+} from '../story/storyRivalTuning';
 
 export type AiPersonality = 'aggressive' | 'smooth' | 'late-braker';
 
@@ -237,14 +241,17 @@ export function configureRaceGrid(opts: {
   rivalCount: number;
   includeDario?: boolean;
   storyMode?: boolean;
+  chapterKey?: StoryChapterDifficultyKey;
+  easierRivals?: boolean;
 }) {
   const clampedRivals = Math.max(0, Math.min(RIVAL_CONFIGS.length, opts.rivalCount));
   activeTotalLaps = Math.max(1, Math.floor(opts.laps));
 
   let nextRivals: RivalConfig[];
   if (opts.storyMode || opts.includeDario) {
-    // Story mode uses STORY_RIVAL_TUNING (Dario P1 + tightly packed 0.97–0.995 field)
-    const mult = STORY_RIVAL_TUNING.globalPaceMultiplier;
+    // Story mode uses STORY_RIVAL_TUNING * CHAPTER_DIFFICULTY[chapterKey] (minus 0.03 if Easier Rivals ON)
+    const chapterKey: StoryChapterDifficultyKey = opts.chapterKey ?? 'ch01';
+    const mult = getStoryChapterPaceMultiplier(chapterKey, opts.easierRivals === true);
     nextRivals = [];
     if (opts.includeDario && clampedRivals > 0) {
       nextRivals.push({

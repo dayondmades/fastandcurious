@@ -20,6 +20,10 @@ export type AnalyticsEventMap = {
   mode_select: { mode: 'story' | 'quick_race' | 'garage' };
   chapter_start: { chapter: string };
   chapter_complete: { chapter: string; position: number };
+  story_easier_rivals: { enabled: number };
+  feedback_open: Record<string, never>;
+  feedback_submit: { category: string; rating: number };
+  feedback_prompt_dismiss: Record<string, never>;
 };
 
 export type AnalyticsEventName = keyof AnalyticsEventMap;
@@ -211,6 +215,20 @@ function sanitizeParams(
         position: Number.isFinite(pos) ? Math.round(pos) : 0,
       };
     }
+    case 'story_easier_rivals': {
+      const enabled = Number(params.enabled) ? 1 : 0;
+      return { enabled };
+    }
+    case 'feedback_submit': {
+      const allowedCats = ['BUG', 'IDEA', 'LOVED IT', 'TOO HARD', 'TOO EASY'];
+      const rawCat = typeof params.category === 'string' ? params.category : '';
+      const category = allowedCats.includes(rawCat) ? rawCat : 'OTHER';
+      const r = Number(params.rating);
+      const rating = Number.isFinite(r) ? Math.max(1, Math.min(5, Math.round(r))) : 0;
+      return { category, rating };
+    }
+    case 'feedback_open':
+    case 'feedback_prompt_dismiss':
     case 'game_start':
     case 'prologue_complete':
     default:

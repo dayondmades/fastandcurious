@@ -29,8 +29,14 @@ interface SessionOverlayProps {
   onConfirmDriverName: (name: string) => void;
 }
 
-type MainMenuActionId = 'story' | 'quick_race' | 'garage' | 'settings';
-const MAIN_MENU_NAV_IDS: MainMenuActionId[] = ['story', 'quick_race', 'garage', 'settings'];
+type MainMenuActionId = 'story' | 'quick_race' | 'garage' | 'settings' | 'feedback';
+const MAIN_MENU_NAV_IDS: MainMenuActionId[] = [
+  'story',
+  'quick_race',
+  'garage',
+  'settings',
+  'feedback',
+];
 
 export function SessionOverlay({
   onLaunchMode,
@@ -60,6 +66,8 @@ export function SessionOverlay({
   const isPortraitBlocked = useGameStore((s) => s.isPortraitBlocked);
   const storySave = useGameStore((s) => s.storySave);
   const showNamePrompt = useGameStore((s) => s.showNamePrompt);
+  const feedbackOpen = useGameStore((s) => s.feedbackOpen);
+  const openFeedback = useGameStore((s) => s.openFeedback);
   const openNamePrompt = useGameStore((s) => s.openNamePrompt);
   const closeNamePrompt = useGameStore((s) => s.closeNamePrompt);
   const resetStoryProgress = useGameStore((s) => s.resetStoryProgress);
@@ -133,6 +141,7 @@ export function SessionOverlay({
     else if (id === 'quick_race') handleSelectQuickRace();
     else if (id === 'garage') handleSelectGarage();
     else if (id === 'settings') setSettingsOpen(true);
+    else if (id === 'feedback') openFeedback();
   };
 
   // Intro 4-second auto-advance once unlocked, plus any-key skip
@@ -168,6 +177,7 @@ export function SessionOverlay({
       settingsOpen ||
       showNamePrompt ||
       confirmNewGameOpen ||
+      feedbackOpen ||
       isPortraitBlocked
     ) {
       return;
@@ -193,6 +203,7 @@ export function SessionOverlay({
     settingsOpen,
     showNamePrompt,
     confirmNewGameOpen,
+    feedbackOpen,
     isPortraitBlocked,
     focusedMenuIdx,
   ]);
@@ -330,6 +341,16 @@ export function SessionOverlay({
               >
                 <span className="main-menu-btn-label">SETTINGS</span>
                 <span className="main-menu-btn-sub">QUALITY · AUDIO · PRIVACY</span>
+              </button>
+
+              <button
+                type="button"
+                className={`main-menu-btn secondary-compact ${focusedMenuIdx === 4 ? 'focused' : ''}`}
+                onMouseEnter={() => setFocusedMenuIdx(4)}
+                onClick={() => openFeedback()}
+              >
+                <span className="main-menu-btn-label">FEEDBACK</span>
+                <span className="main-menu-btn-sub">REPORT · IDEAS</span>
               </button>
 
               <button
