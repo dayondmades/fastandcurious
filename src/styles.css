@@ -2026,3 +2026,642 @@ body,
     font-size: 10px;
   }
 }
+
+
+/* ============================================================================
+   STORY TRACK, STEP 2: Main Menu, Quick Race, Story Hub, Case Files,
+   Evidence Board, Chapter 1 Briefing & HUD Objective (Responsive 568x320+)
+   ============================================================================ */
+
+.main-menu-shell {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  pointer-events: none;
+}
+
+.main-menu-dock {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  pointer-events: none;
+}
+
+.main-menu-list {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  width: min(330px, 56vw);
+  pointer-events: auto;
+}
+
+.main-menu-story-row {
+  display: flex;
+  gap: 6px;
+  align-items: stretch;
+}
+
+.main-menu-btn {
+  flex: 1;
+  min-height: 46px;
+  padding: 9px 14px;
+  border-radius: 10px;
+  border: 1px solid rgba(212, 162, 76, 0.24);
+  background: rgba(9, 14, 26, 0.84);
+  backdrop-filter: blur(10px);
+  color: #f4efe6;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 2px;
+  cursor: pointer;
+  text-align: left;
+  transition: transform 0.12s ease, border-color 0.12s ease, background 0.12s ease;
+}
+
+.main-menu-btn:hover:not(:disabled),
+.main-menu-btn.focused:not(:disabled) {
+  border-color: #f97316;
+  background: rgba(16, 24, 42, 0.94);
+  transform: translateX(4px);
+}
+
+.main-menu-btn.primary {
+  border-color: rgba(249, 115, 22, 0.72);
+  background: linear-gradient(135deg, rgba(249, 115, 22, 0.28), rgba(14, 20, 36, 0.92));
+}
+
+.main-menu-btn.primary.focused,
+.main-menu-btn.primary:hover {
+  background: linear-gradient(135deg, rgba(249, 115, 22, 0.42), rgba(20, 28, 48, 0.96));
+}
+
+.main-menu-btn.disabled {
+  opacity: 0.48;
+  cursor: not-allowed;
+  border-style: dashed;
+  border-color: rgba(148, 163, 184, 0.25);
+}
+
+.main-menu-btn-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+}
+
+.main-menu-btn-sub {
+  font-size: 10px;
+  letter-spacing: 0.12em;
+  color: #d4a24c;
+  opacity: 0.88;
+}
+
+.main-menu-new-game-btn {
+  min-width: 82px;
+  min-height: 46px;
+  padding: 6px 10px;
+  border-radius: 10px;
+  border: 1px solid rgba(239, 68, 68, 0.36);
+  background: rgba(15, 20, 34, 0.88);
+  color: #fca5a5;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  cursor: pointer;
+}
+
+.main-menu-new-game-btn:hover {
+  border-color: rgba(239, 68, 68, 0.75);
+  background: rgba(45, 16, 24, 0.92);
+}
+
+.main-menu-hint {
+  font-size: 10px;
+  letter-spacing: 0.12em;
+  color: rgba(244, 239, 230, 0.56);
+}
+
+/* Shared Overlay Panels (Quick Race, Story Hub, Case Files, Evidence Board, Briefing) */
+.menu-panel-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 32;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding:
+    max(12px, env(safe-area-inset-top))
+    max(14px, env(safe-area-inset-right))
+    max(12px, env(safe-area-inset-bottom))
+    max(14px, env(safe-area-inset-left));
+  background: rgba(6, 10, 20, 0.78);
+  backdrop-filter: blur(8px);
+  pointer-events: auto;
+}
+
+.menu-panel-card {
+  width: min(680px, 100%);
+  max-height: 100%;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  background: linear-gradient(165deg, rgba(13, 20, 36, 0.96), rgba(8, 12, 22, 0.98));
+  border: 1px solid rgba(212, 162, 76, 0.34);
+  border-radius: 14px;
+  padding: 18px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  color: #f4efe6;
+  box-shadow: 0 22px 54px rgba(0, 0, 0, 0.6);
+}
+
+.menu-panel-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.menu-panel-title {
+  font-size: clamp(18px, 3vw, 24px);
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  color: #f4efe6;
+}
+
+.menu-panel-footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+}
+
+.qr-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.qr-track-pill {
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: rgba(249, 115, 22, 0.12);
+  border: 1px solid rgba(249, 115, 22, 0.42);
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.09em;
+  color: #f4efe6;
+}
+
+/* Story Hub */
+.story-hub-lead {
+  margin: 0;
+  font-size: 13px;
+  color: rgba(244, 239, 230, 0.78);
+  line-height: 1.45;
+}
+
+.story-next-mission-box {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 14px 16px;
+  border-radius: 12px;
+  background: linear-gradient(135deg, rgba(249, 115, 22, 0.18), rgba(14, 22, 40, 0.92));
+  border: 1px solid rgba(249, 115, 22, 0.5);
+}
+
+.story-next-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.story-next-kicker {
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  color: #d4a24c;
+}
+
+.story-next-title {
+  font-size: 18px;
+  font-weight: 900;
+  letter-spacing: 0.05em;
+}
+
+.story-next-desc {
+  font-size: 12px;
+  color: rgba(244, 239, 230, 0.78);
+}
+
+.story-next-btn {
+  min-width: 160px;
+  flex-shrink: 0;
+}
+
+.story-next-btn.disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+  background: #1e293b;
+  color: #94a3b8;
+}
+
+.story-hub-nav {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.story-hub-tile {
+  min-height: 76px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  border: 1px solid rgba(212, 162, 76, 0.26);
+  background: rgba(10, 16, 30, 0.88);
+  color: #f4efe6;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 3px;
+  cursor: pointer;
+  text-align: left;
+  transition: border-color 0.14s ease, transform 0.12s ease;
+}
+
+.story-hub-tile:hover {
+  border-color: #f97316;
+  transform: translateY(-1px);
+}
+
+.story-tile-kicker {
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  color: #d4a24c;
+}
+
+.story-tile-title {
+  font-size: 14px;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+}
+
+.story-tile-sub {
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  color: rgba(244, 239, 230, 0.65);
+}
+
+/* Case Files */
+.chapter-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.chapter-row {
+  width: 100%;
+  padding: 11px 14px;
+  border-radius: 10px;
+  border: 1px solid rgba(212, 162, 76, 0.22);
+  background: rgba(10, 16, 30, 0.86);
+  color: #f4efe6;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.chapter-row.playable:hover {
+  border-color: #f97316;
+  background: rgba(18, 28, 48, 0.94);
+}
+
+.chapter-row.unplayable {
+  opacity: 0.58;
+  cursor: not-allowed;
+}
+
+.chapter-row-left {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.chapter-row-kicker {
+  display: flex;
+  gap: 6px;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  color: #d4a24c;
+}
+
+.chapter-row-title {
+  font-size: 15px;
+  font-weight: 800;
+}
+
+.chapter-row-summary {
+  font-size: 11px;
+  color: rgba(244, 239, 230, 0.72);
+}
+
+.chapter-status-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 9px;
+  border-radius: 6px;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  flex-shrink: 0;
+}
+
+.chapter-status-badge.completed {
+  background: rgba(212, 162, 76, 0.2);
+  border: 1px solid rgba(212, 162, 76, 0.55);
+  color: #d4a24c;
+}
+
+.chapter-status-badge.available {
+  background: rgba(249, 115, 22, 0.22);
+  border: 1px solid rgba(249, 115, 22, 0.65);
+  color: #fb923c;
+}
+
+.chapter-status-badge.available.soon {
+  background: rgba(56, 189, 248, 0.14);
+  border: 1px solid rgba(56, 189, 248, 0.42);
+  color: #7dd3fc;
+}
+
+.chapter-status-badge.locked {
+  background: rgba(30, 41, 59, 0.8);
+  border: 1px solid rgba(148, 163, 184, 0.26);
+  color: #94a3b8;
+}
+
+/* Evidence Board (Noir Case Work) */
+.evidence-board-card {
+  background:
+    radial-gradient(circle at 18% 12%, rgba(212, 162, 76, 0.08), transparent 45%),
+    linear-gradient(170deg, #090f1e, #060912);
+}
+
+.evidence-board-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.board-clue-card {
+  position: relative;
+  padding: 12px 13px;
+  border-radius: 10px;
+  border: 1px solid rgba(212, 162, 76, 0.28);
+  background: rgba(14, 20, 34, 0.92);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.board-clue-card.unlocked {
+  border-color: rgba(212, 162, 76, 0.65);
+  box-shadow: inset 0 1px 0 rgba(212, 162, 76, 0.22);
+}
+
+.board-clue-card.locked {
+  opacity: 0.56;
+  border-style: dashed;
+  border-color: rgba(148, 163, 184, 0.26);
+}
+
+.board-clue-pin {
+  position: absolute;
+  top: 7px;
+  right: 9px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #d4a24c;
+  opacity: 0.7;
+}
+
+.board-clue-card.locked .board-clue-pin {
+  background: #475569;
+}
+
+.board-clue-head {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding-right: 14px;
+}
+
+.board-clue-icon {
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(30, 41, 59, 0.8);
+  color: #94a3b8;
+  flex-shrink: 0;
+}
+
+.board-clue-icon.unlocked {
+  background: rgba(212, 162, 76, 0.18);
+  color: #d4a24c;
+}
+
+.board-clue-title {
+  font-size: 13px;
+  font-weight: 800;
+  color: #f4efe6;
+  flex: 1;
+}
+
+.board-clue-summary {
+  margin: 0;
+  font-size: 11px;
+  line-height: 1.4;
+  color: rgba(244, 239, 230, 0.8);
+}
+
+.board-clue-found {
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #f97316;
+  font-weight: 700;
+}
+
+/* Chapter 1 Briefing & HUD Objective */
+.briefing-card {
+  width: min(560px, 100%);
+}
+
+.briefing-objective-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 12px;
+  border-radius: 8px;
+  background: rgba(249, 115, 22, 0.14);
+  border: 1px solid rgba(249, 115, 22, 0.45);
+}
+
+.briefing-obj-tag {
+  font-size: 10px;
+  font-weight: 900;
+  letter-spacing: 0.12em;
+  color: #f97316;
+  flex-shrink: 0;
+}
+
+.briefing-obj-text {
+  font-size: 12px;
+  color: #f4efe6;
+}
+
+.briefing-dialogue-list {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.briefing-line {
+  padding: 8px 11px;
+  border-radius: 8px;
+  background: rgba(11, 17, 30, 0.88);
+  border-left: 3px solid #d4a24c;
+}
+
+.briefing-line.rival {
+  border-left-color: #f97316;
+  background: rgba(28, 18, 18, 0.86);
+}
+
+.briefing-speaker {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  color: #d4a24c;
+}
+
+.briefing-line.rival .briefing-speaker {
+  color: #f97316;
+}
+
+.briefing-text {
+  margin: 3px 0 0;
+  font-size: 13px;
+  color: #f4efe6;
+}
+
+.briefing-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.chapter-obj-pill {
+  position: fixed;
+  top: max(62px, calc(env(safe-area-inset-top) + 54px));
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 12;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: rgba(9, 14, 26, 0.82);
+  border: 1px solid rgba(212, 162, 76, 0.45);
+  pointer-events: none;
+}
+
+.chapter-obj-kicker {
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  color: #d4a24c;
+}
+
+.chapter-obj-goal {
+  font-size: 11px;
+  font-weight: 900;
+  letter-spacing: 0.1em;
+  color: #f97316;
+}
+
+.chapter-unlock-banner {
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: rgba(56, 189, 248, 0.12);
+  border: 1px solid rgba(56, 189, 248, 0.36);
+  color: #7dd3fc;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-align: center;
+}
+
+/* Compact landscape phones (568x320, 667x375) */
+@media (max-width: 720px), (max-height: 410px) {
+  .main-menu-list {
+    width: min(290px, 64vw);
+    gap: 5px;
+  }
+  .main-menu-btn {
+    min-height: 36px;
+    padding: 6px 11px;
+  }
+  .main-menu-new-game-btn {
+    min-height: 36px;
+  }
+  .main-menu-hint {
+    display: none;
+  }
+  .menu-panel-card {
+    padding: 12px 14px;
+    gap: 10px;
+  }
+  .qr-grid,
+  .evidence-board-grid {
+    grid-template-columns: 1fr;
+  }
+  .story-next-mission-box {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .story-hub-nav {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 7px;
+  }
+  .story-hub-tile {
+    min-height: 60px;
+    padding: 8px 10px;
+  }
+  .chapter-obj-pill {
+    top: max(54px, calc(env(safe-area-inset-top) + 48px));
+    padding: 3px 10px;
+  }
+}

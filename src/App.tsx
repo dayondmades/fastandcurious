@@ -16,7 +16,7 @@ import { SplineTrack } from './track/SplineTrack';
 import { RivalCar } from './ai';
 import { PostFx, WorldFx, SpeedOverlay } from './fx';
 import { soundEngine } from './audio';
-import { RIVAL_CONFIGS, computeStandings, type StandingEntry } from './game/raceRegistry';
+import { getActiveRivalConfigs, computeStandings, type StandingEntry } from './game/raceRegistry';
 import { GAME_TITLE } from './game/brand';
 import { Hud } from './ui/Hud';
 import { LoadingScreen } from './ui/LoadingScreen';
@@ -152,32 +152,21 @@ export function App() {
     setShadersWarmed(true);
   }, []);
 
-  const launchModeWithFade = useCallback((mode: 'prologue' | 'race') => {
+  const launchModeWithFade = useCallback((mode: 'prologue' | 'chapter01' | 'race') => {
+    void initAnalytics();
+    track('game_start');
     setFadeActive(true);
     window.setTimeout(() => {
       if (mode === 'prologue') {
         useGameStore.getState().startPrologue();
+      } else if (mode === 'chapter01') {
+        useGameStore.getState().startChapter01Race();
       } else {
-        useGameStore.getState().startGame();
+        useGameStore.getState().startQuickRace();
       }
       window.setTimeout(() => setFadeActive(false), 180);
     }, 220);
   }, []);
-
-  const handleStartFromShowcase = useCallback(() => {
-    void initAnalytics();
-    track('game_start');
-    const st = useGameStore.getState();
-    if (!st.storySave.driverName) {
-      st.openNamePrompt();
-      return;
-    }
-    if (!st.storySave.prologueCompleted) {
-      launchModeWithFade('prologue');
-    } else {
-      launchModeWithFade('race');
-    }
-  }, [launchModeWithFade]);
 
   const handleConfirmDriverName = useCallback(
     (rawName: string) => {
@@ -334,8 +323,8 @@ export function App() {
             >
               <SplineTrack />
               <PlayerCar />
-              {gameMode === 'race' &&
-                RIVAL_CONFIGS.map((cfg) => <RivalCar key={cfg.id} config={cfg} />)}
+              {gameMode !== 'prologue' &&
+                getActiveRivalConfigs().map((cfg) => <RivalCar key={`${cfg.id}-${cfg.name}`} config={cfg} />)}
             </Physics>
 
             <WorldFx />
@@ -349,7 +338,7 @@ export function App() {
 
       <LoadingScreen shadersWarmed={shadersWarmed} />
       <SessionOverlay
-        onStartRaceWithFade={handleStartFromShowcase}
+        onLaunchMode={launchModeWithFade}
         onConfirmDriverName={handleConfirmDriverName}
       />
       {sessionPhase === 'race' && gameMode === 'prologue' && <PrologueOverlay />}

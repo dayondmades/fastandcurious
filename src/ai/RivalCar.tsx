@@ -13,7 +13,6 @@ import { useGameStore } from '../game/store';
 import { CarModel, type CarModelHandle } from '../car/CarModel';
 import { SPLINE_TRACK, hasCrossedCheckpoint } from '../track/trackData';
 import {
-  TOTAL_LAPS,
   computeTotalProgress,
   findNearestFrameIndex,
   getGridSpawn,
@@ -247,6 +246,7 @@ export function RivalCar({ config }: RivalCarProps) {
 
     // Ordered checkpoint & lap progression for AI
     const totalCps = SPLINE_TRACK.checkpoints.length;
+    const raceTotalLaps = storeState.totalLaps;
     const expectedCp = SPLINE_TRACK.checkpoints[sim.current.nextCheckpoint];
     if (!self.finished && expectedCp && hasCrossedCheckpoint(sim.current.prevPos, _currPos, expectedCp)) {
       if (expectedCp.index === 0) {
@@ -255,7 +255,7 @@ export function RivalCar({ config }: RivalCarProps) {
           self.bestLapSec = lapDuration;
         }
         sim.current.lapStartTimeSec = storeState.raceTimeSec;
-        if (sim.current.lap >= TOTAL_LAPS) {
+        if (sim.current.lap >= raceTotalLaps) {
           self.finished = true;
           self.finishTimeSec = storeState.raceTimeSec;
         } else {
@@ -269,13 +269,17 @@ export function RivalCar({ config }: RivalCarProps) {
     self.lap = sim.current.lap;
     self.nextCheckpoint = sim.current.nextCheckpoint;
     self.totalProgress = self.finished
-      ? TOTAL_LAPS + 1
+      ? raceTotalLaps + 1
       : computeTotalProgress(self.frameIndex, self.lap, self.nextCheckpoint);
     sim.current.prevPos.copy(_currPos);
 
-    // Compute AI controls (cruise smoothly after finishing)
+    // Compute AI controls (apply Quick Race difficulty multiplier cleanly)
+    const effectiveConfig: RivalConfig =
+      storeState.aiPaceMultiplier === 1
+        ? config
+        : { ...config, basePace: config.basePace * storeState.aiPaceMultiplier };
     const ai = computeAiControls(
-      config,
+      effectiveConfig,
       self,
       raceRegistry,
       sim.current.brain,

@@ -17,6 +17,9 @@ export type AnalyticsEventMap = {
   prologue_complete: Record<string, never>;
   controls_used: { type: 'touch' | 'keyboard' };
   quality_tier: { tier: 'low' | 'medium' | 'high' };
+  mode_select: { mode: 'story' | 'quick_race' | 'garage' };
+  chapter_start: { chapter: string };
+  chapter_complete: { chapter: string; position: number };
 };
 
 export type AnalyticsEventName = keyof AnalyticsEventMap;
@@ -186,6 +189,27 @@ function sanitizeParams(
           ? params.tier
           : 'low';
       return { tier };
+    }
+    case 'mode_select': {
+      const mode =
+        params.mode === 'story' || params.mode === 'quick_race' || params.mode === 'garage'
+          ? params.mode
+          : 'story';
+      return { mode };
+    }
+    case 'chapter_start': {
+      const rawCh = typeof params.chapter === 'string' ? params.chapter : '';
+      const chapter = rawCh.replace(/[^a-z0-9_-]/gi, '').slice(0, 24) || 'unknown';
+      return { chapter };
+    }
+    case 'chapter_complete': {
+      const rawCh = typeof params.chapter === 'string' ? params.chapter : '';
+      const chapter = rawCh.replace(/[^a-z0-9_-]/gi, '').slice(0, 24) || 'unknown';
+      const pos = Number(params.position);
+      return {
+        chapter,
+        position: Number.isFinite(pos) ? Math.round(pos) : 0,
+      };
     }
     case 'game_start':
     case 'prologue_complete':

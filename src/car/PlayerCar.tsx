@@ -17,11 +17,10 @@ import { SPLINE_TRACK, hasCrossedCheckpoint } from '../track/trackData';
 import { PROLOGUE_LESSONS } from '../story/cases/case01/prologue';
 import { track } from '../analytics/analytics';
 import {
-  PLAYER_GRID_INDEX,
-  TOTAL_LAPS,
   computeStandings,
   computeTotalProgress,
   findNearestFrameIndex,
+  getActivePlayerGridIndex,
   getGridSpawn,
   getRacerById,
   raceRegistry,
@@ -43,7 +42,7 @@ const _currPos = new THREE.Vector3();
 const _resetQuat = new THREE.Quaternion();
 const _worldUp = new THREE.Vector3(0, 1, 0);
 
-const INITIAL_GRID_SPAWN = getGridSpawn(PLAYER_GRID_INDEX);
+const INITIAL_GRID_SPAWN = getGridSpawn(getActivePlayerGridIndex());
 const INITIAL_SPAWN: [number, number, number] = [
   INITIAL_GRID_SPAWN.position.x,
   INITIAL_GRID_SPAWN.position.y,
@@ -116,12 +115,13 @@ export function PlayerCar() {
     if (!body) return;
     const st = useGameStore.getState();
     const isPrologue = st.gameMode === 'prologue';
+    const playerGridIdx = getActivePlayerGridIndex();
     const spawnPos = isPrologue
       ? SPLINE_TRACK.checkpoints[0].spawnPosition
-      : getGridSpawn(PLAYER_GRID_INDEX).position;
+      : getGridSpawn(playerGridIdx).position;
     const spawnYaw = isPrologue
       ? SPLINE_TRACK.checkpoints[0].spawnYaw
-      : getGridSpawn(PLAYER_GRID_INDEX).yaw;
+      : getGridSpawn(playerGridIdx).yaw;
     _resetQuat.setFromAxisAngle(_worldUp, spawnYaw);
 
     body.setTranslation(
@@ -465,8 +465,9 @@ export function PlayerCar() {
     // Ordered checkpoint detection (active in full race mode; skipped in Prologue tutorial)
     const totalCps = SPLINE_TRACK.checkpoints.length;
     const expectedCp = SPLINE_TRACK.checkpoints[sim.current.nextCheckpoint];
+    const raceTotalLaps = storeState.totalLaps;
     if (
-      storeState.gameMode === 'race' &&
+      storeState.gameMode !== 'prologue' &&
       sim.current.racePhase === 'racing' &&
       expectedCp &&
       hasCrossedCheckpoint(sim.current.prevPos, _currPos, expectedCp)
@@ -482,20 +483,24 @@ export function PlayerCar() {
           self.bestLapSec = finishedTime;
         }
 
-        if (sim.current.lap >= TOTAL_LAPS) {
+        if (sim.current.lap >= raceTotalLaps) {
           // Race complete!
           self.finished = true;
           self.finishTimeSec = sim.current.raceTimeSec;
-          self.totalProgress = TOTAL_LAPS + 1;
+          self.totalProgress = raceTotalLaps + 1;
           sim.current.racePhase = 'finished';
           const finalStandings = computeStandings();
           const myRank = finalStandings.find((s) => s.isPlayer)?.position ?? 1;
           playerCarState.positionRank = myRank;
-          track('race_finish', {
-            position: myRank,
-            lap_time_sec: sim.current.bestLapSec ?? finishedTime,
-            laps: TOTAL_LAPS,
-          });
+          if (storeState.gameMode === 'chapter01') {
+            useGameStore.getState().completeChapter01Race(myRank);
+          } else {
+            track('race_finish', {
+              position: myRank,
+              lap_time_sec: sim.current.bestLapSec ?? finishedTime,
+              laps: raceTotalLaps,
+            });
+          }
           useGameStore.getState().setTelemetry({
             racePhase: 'finished',
             raceTimeSec: sim.current.raceTimeSec,
@@ -507,8 +512,8 @@ export function PlayerCar() {
           });
         } else {
           sim.current.bannerText = isNewBest
-            ? `LAP ${sim.current.lap + 1}/${TOTAL_LAPS} · BEST ${formatTimeShort(finishedTime)}`
-            : `LAP ${sim.current.lap + 1}/${TOTAL_LAPS} · ${formatTimeShort(finishedTime)}`;
+            ? `LAP ${sim.current.lap + 1}/${raceTotalLaps} · BEST ${formatTimeShort(finishedTime)}`
+            : `LAP ${sim.current.lap + 1}/${raceTotalLaps} · ${formatTimeShort(finishedTime)}`;
           sim.current.bannerTimer = 2.6;
           sim.current.lap += 1;
           sim.current.lapTimeSec = 0;

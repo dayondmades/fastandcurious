@@ -1,7 +1,9 @@
-import type { StorySaveData } from './types';
+import type { ChapterData, ChapterStatus, StorySaveData } from './types';
+import { CASE_01 } from './cases/case01/case01';
 
-export const STORY_SAVE_KEY = 'fc-story-v1';
-export const STORY_SAVE_VERSION = 1 as const;
+export const STORY_SAVE_KEY_V1 = 'fc-story-v1';
+export const STORY_SAVE_KEY = 'fc-story-v2';
+export const STORY_SAVE_VERSION = 2 as const;
 export const DEFAULT_DRIVER_NAME = 'Driver';
 export const MAX_DRIVER_NAME_LEN = 16;
 
@@ -11,6 +13,8 @@ export function createDefaultStorySave(): StorySaveData {
     driverName: null,
     prologueLessonIndex: 0,
     prologueCompleted: false,
+    completedChapterIds: [],
+    unlockedChapterIds: ['prologue-dusk'],
     unlockedClueIds: [],
   };
 }
@@ -30,8 +34,19 @@ export function finalizeDriverName(raw: string): string {
   return cleaned.length > 0 ? cleaned.slice(0, MAX_DRIVER_NAME_LEN) : DEFAULT_DRIVER_NAME;
 }
 
+function dedupeStrings(arr: unknown): string[] {
+  if (!Array.isArray(arr)) return [];
+  const out: string[] = [];
+  for (const item of arr) {
+    if (typeof item === 'string' && item.length > 0 && !out.includes(item)) {
+      out.push(item);
+    }
+  }
+  return out;
+}
+
 /**
- * Migrates any older or malformed save object cleanly into version 1.
+ * Migrates any v1, v2, or malformed save object cleanly into version 2.
  */
 export function migrateStorySave(raw: unknown): StorySaveData {
   const fallback = createDefaultStorySave();
@@ -48,16 +63,45 @@ export function migrateStorySave(raw: unknown): StorySaveData {
       ? Math.max(0, Math.min(5, Math.floor(obj.prologueLessonIndex)))
       : 0;
 
-  const prologueCompleted = obj.prologueCompleted === true;
-  const unlockedClueIds = Array.isArray(obj.unlockedClueIds)
-    ? obj.unlockedClueIds.filter((x): x is string => typeof x === 'string')
-    : [];
+  const completedChapterIds = dedupeStrings(obj.completedChapterIds);
+  const unlockedChapterIds = dedupeStrings(obj.unlockedChapterIds);
+  const unlockedClueIds = dedupeStrings(obj.unlockedClueIds);
+
+  const prologueCompleted =
+    obj.prologueCompleted === true || completedChapterIds.includes('prologue-dusk');
+
+  if (!unlockedChapterIds.includes('prologue-dusk')) {
+    unlockedChapterIds.unshift('prologue-dusk');
+  }
+
+  if (prologueCompleted) {
+    if (!completedChapterIds.includes('prologue-dusk')) {
+      completedChapterIds.push('prologue-dusk');
+    }
+    if (!unlockedChapterIds.includes('ch01-first-light')) {
+      unlockedChapterIds.push('ch01-first-light');
+    }
+    if (!unlockedClueIds.includes('brass-key')) {
+      unlockedClueIds.push('brass-key');
+    }
+  }
+
+  if (completedChapterIds.includes('ch01-first-light')) {
+    if (!unlockedChapterIds.includes('ch02-wet-pavement')) {
+      unlockedChapterIds.push('ch02-wet-pavement');
+    }
+    if (!unlockedClueIds.includes('dario-lap-time')) {
+      unlockedClueIds.push('dario-lap-time');
+    }
+  }
 
   return {
     version: STORY_SAVE_VERSION,
     driverName,
     prologueLessonIndex,
     prologueCompleted,
+    completedChapterIds,
+    unlockedChapterIds,
     unlockedClueIds,
   };
 }
@@ -65,9 +109,18 @@ export function migrateStorySave(raw: unknown): StorySaveData {
 export function loadStorySave(): StorySaveData {
   if (typeof window === 'undefined') return createDefaultStorySave();
   try {
-    const raw = window.localStorage.getItem(STORY_SAVE_KEY);
-    if (!raw) return createDefaultStorySave();
-    return migrateStorySave(JSON.parse(raw));
+    const rawV2 = window.localStorage.getItem(STORY_SAVE_KEY);
+    if (rawV2) {
+      return migrateStorySave(JSON.parse(rawV2));
+    }
+    // Migrate seamlessly from v1 if present
+    const rawV1 = window.localStorage.getItem(STORY_SAVE_KEY_V1);
+    if (rawV1) {
+      const migrated = migrateStorySave(JSON.parse(rawV1));
+      saveStorySave(migrated);
+      return migrated;
+    }
+    return createDefaultStorySave();
   } catch {
     return createDefaultStorySave();
   }
@@ -84,15 +137,37 @@ export function saveStorySave(data: StorySaveData): void {
 
 /**
  * Clears ONLY story progress and Driver name.
- * Leaves paint colour (fc-player-paint) and audio settings completely untouched.
+ * Leaves paint colour (fc-player-paint), audio settings, analytics toggle, and Quick Race prefs untouched.
  */
 export function clearStorySave(): StorySaveData {
   if (typeof window !== 'undefined') {
     try {
       window.localStorage.removeItem(STORY_SAVE_KEY);
+      window.localStorage.removeItem(STORY_SAVE_KEY_V1);
     } catch {
-      // Ignore
+      // Ignore storage restrictions
     }
   }
   return createDefaultStorySave();
+}
+
+export function hasStorySave(save: StorySaveData): boolean {
+  return Boolean(save.driverName || save.prologueCompleted || save.completedChapterIds.length > 0);
+}
+
+export function getChapterStatus(save: StorySaveData, chapterId: string): ChapterStatus {
+  if (save.completedChapterIds.includes(chapterId)) return 'completed';
+  if (save.unlockedChapterIds.includes(chapterId)) return 'available';
+  return 'locked';
+}
+
+/**
+ * Returns the next unlocked chapter to play (preferring the first uncompleted unlocked chapter).
+ */
+export function getNextMissionChapter(save: StorySaveData): ChapterData {
+  const firstAvailable = CASE_01.chapters.find(
+    (ch) => getChapterStatus(save, ch.id) === 'available'
+  );
+  if (firstAvailable) return firstAvailable;
+  return CASE_01.chapters[0];
 }

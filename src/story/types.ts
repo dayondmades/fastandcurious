@@ -7,7 +7,7 @@ export type PrologueLessonId =
   | 'park';
 
 export interface DialogueLine {
-  speaker: 'Pim' | 'Wren';
+  speaker: 'Pim' | 'Wren' | 'Dario';
   /** Use `{driver}` token for the player's chosen Driver name. Max 12 words per line. */
   text: string;
 }
@@ -24,19 +24,45 @@ export interface PrologueLessonData {
 export interface ClueData {
   id: string;
   caseId: string;
+  chapterId: string;
   title: string;
   summary: string;
   foundAt: string;
-  lockedSlotHint?: string;
+  lockedHint: string;
 }
+
+export type ChapterStatus = 'completed' | 'available' | 'locked';
 
 export interface ChapterData {
   id: string;
   caseId: string;
   number: number;
+  label: string;
   title: string;
   missionType: 'tutorial' | 'circuit' | 'tail' | 'delivery' | 'stakeout' | 'chase';
+  missionTypeLabel: string;
+  summary: string;
   clueId: string;
+  playable: boolean;
+}
+
+export interface ChapterRaceConfigData {
+  chapterId: string;
+  caseId: string;
+  kicker: string;
+  title: string;
+  objectiveHud: string;
+  objectiveDetail: string;
+  laps: number;
+  rivals: number;
+  targetTopPosition: number;
+  featuredRivalName: string;
+  rewardClueId: string;
+  unlocksChapterId: string;
+  unlocksChapterNotice: string;
+  briefingLines: DialogueLine[];
+  successLines: DialogueLine[];
+  failureLines: DialogueLine[];
 }
 
 export interface CaseData {
@@ -48,9 +74,11 @@ export interface CaseData {
 }
 
 export interface StorySaveData {
-  version: 1;
+  version: 2;
   driverName: string | null;
   prologueLessonIndex: number;
   prologueCompleted: boolean;
+  completedChapterIds: string[];
+  unlockedChapterIds: string[];
   unlockedClueIds: string[];
 }

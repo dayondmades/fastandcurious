@@ -3,9 +3,16 @@ import {
   TOTAL_LAPS,
   TOTAL_RACERS,
   PLAYER_GRID_INDEX,
+  configureRaceGrid,
   resetRaceRegistry,
   type StandingEntry,
 } from './raceRegistry';
+import {
+  QUICK_RACE_DIFFICULTY_MULTIPLIER,
+  loadQuickRaceSettings,
+  saveQuickRaceSettings,
+  type QuickRaceSettings,
+} from './quickRace';
 import { PLAYER_PAINT_SWATCHES } from './brand';
 import {
   clearStorySave,
@@ -14,6 +21,7 @@ import {
   saveStorySave,
 } from '../story/storySave';
 import { PROLOGUE_LESSONS, PROLOGUE_META } from '../story/cases/case01/prologue';
+import { CHAPTER_01_FIRST_LIGHT } from '../story/cases/case01/chapter01';
 import type { StorySaveData } from '../story/types';
 import {
   initAnalytics,
@@ -23,7 +31,16 @@ import {
 } from '../analytics/analytics';
 
 export type SessionPhase = 'boot' | 'loading' | 'intro' | 'showcase' | 'race';
-export type GameMode = 'prologue' | 'race';
+export type MenuScreen =
+  | 'main'
+  | 'quick_race'
+  | 'garage'
+  | 'story_hub'
+  | 'case_files'
+  | 'evidence_board'
+  | 'chapter_briefing';
+export type GameMode = 'prologue' | 'chapter01' | 'race';
+export type ChapterOutcome = 'none' | 'success' | 'failure';
 export type RacePhase = 'menu' | 'countdown' | 'racing' | 'finished';
 export type CameraMode = 'third' | 'first';
 export type QualityTier = 'low' | 'medium' | 'high';
@@ -88,6 +105,11 @@ export interface TelemetryState {
   isPaused: boolean;
   isPortraitBlocked: boolean; // true on touch/mobile when held vertically
   sessionPhase: SessionPhase;
+  menuScreen: MenuScreen;
+  garageReturnScreen: 'main' | 'story_hub';
+  quickRaceSettings: QuickRaceSettings;
+  aiPaceMultiplier: number;
+  chapter01Outcome: ChapterOutcome;
   introSeenInSession: boolean;
   audioUnlocked: boolean;
   loadProgress: number; // 0..100
@@ -148,12 +170,20 @@ export interface TelemetryState {
         | 'toggleAnalyticsEnabled'
         | 'toggleShowFps'
         | 'setSessionPhase'
+        | 'setMenuScreen'
+        | 'openGarage'
+        | 'updateQuickRaceSettings'
         | 'markIntroSeen'
         | 'setAudioUnlocked'
         | 'setLoadState'
         | 'setPlayerPaint'
         | 'startGame'
+        | 'startQuickRace'
         | 'startPrologue'
+        | 'startChapter01Race'
+        | 'completeChapter01Race'
+        | 'leaveToStoryHub'
+        | 'leaveToEvidenceBoard'
         | 'openNamePrompt'
         | 'closeNamePrompt'
         | 'submitDriverName'
@@ -180,12 +210,20 @@ export interface TelemetryState {
   toggleAnalyticsEnabled: () => void;
   toggleShowFps: () => void;
   setSessionPhase: (phase: SessionPhase) => void;
+  setMenuScreen: (screen: MenuScreen) => void;
+  openGarage: (returnTo: 'main' | 'story_hub') => void;
+  updateQuickRaceSettings: (partial: Partial<QuickRaceSettings>) => void;
   markIntroSeen: () => void;
   setAudioUnlocked: (unlocked: boolean) => void;
   setLoadState: (progress: number, stageText: string, error?: string | null) => void;
   setPlayerPaint: (hex: string) => void;
   startGame: () => void;
+  startQuickRace: () => void;
   startPrologue: () => void;
+  startChapter01Race: () => void;
+  completeChapter01Race: (position: number) => void;
+  leaveToStoryHub: () => void;
+  leaveToEvidenceBoard: () => void;
   openNamePrompt: () => void;
   closeNamePrompt: () => void;
   submitDriverName: (rawName: string) => void;
@@ -214,6 +252,11 @@ export const useGameStore = create<TelemetryState>((set) => ({
   isPaused: false,
   isPortraitBlocked: false,
   sessionPhase: 'boot',
+  menuScreen: 'main',
+  garageReturnScreen: 'main',
+  quickRaceSettings: loadQuickRaceSettings(),
+  aiPaceMultiplier: 1.0,
+  chapter01Outcome: 'none',
   introSeenInSession: readSessionBool('fc-intro-seen'),
   audioUnlocked: false,
   loadProgress: 0,
@@ -261,10 +304,11 @@ export const useGameStore = create<TelemetryState>((set) => ({
     resetRaceRegistry();
     set((s) => ({
       isPaused: false,
+      chapter01Outcome: 'none',
       racePhase: 'countdown',
       countdownSec: 3.2,
       raceTimeSec: 0,
-      position: PLAYER_GRID_INDEX + 1,
+      position: s.totalRacers,
       lap: 1,
       lapTimeSec: 0,
       bestLapSec: null,
@@ -292,7 +336,9 @@ export const useGameStore = create<TelemetryState>((set) => ({
     set((s) => ({
       isPaused: false,
       prologueEvidenceOpen: false,
+      chapter01Outcome: 'none',
       sessionPhase: 'showcase',
+      menuScreen: s.gameMode === 'prologue' || s.gameMode === 'chapter01' ? 'story_hub' : 'main',
       racePhase: 'countdown',
       countdownSec: 3.2,
       raceTimeSec: 0,
@@ -313,17 +359,46 @@ export const useGameStore = create<TelemetryState>((set) => ({
       raceNonce: s.raceNonce + 1,
     }));
   },
-  startGame: () => {
+  leaveToStoryHub: () => {
     resetRaceRegistry();
     set((s) => ({
       isPaused: false,
       prologueEvidenceOpen: false,
+      chapter01Outcome: 'none',
+      sessionPhase: 'showcase',
+      menuScreen: 'story_hub',
+      racePhase: 'countdown',
+      raceNonce: s.raceNonce + 1,
+    }));
+  },
+  leaveToEvidenceBoard: () => {
+    resetRaceRegistry();
+    set((s) => ({
+      isPaused: false,
+      prologueEvidenceOpen: false,
+      chapter01Outcome: 'none',
+      sessionPhase: 'showcase',
+      menuScreen: 'evidence_board',
+      racePhase: 'countdown',
+      raceNonce: s.raceNonce + 1,
+    }));
+  },
+  startGame: () => {
+    configureRaceGrid({ laps: TOTAL_LAPS, rivalCount: 5, includeDario: false });
+    resetRaceRegistry();
+    set((s) => ({
+      isPaused: false,
+      prologueEvidenceOpen: false,
+      chapter01Outcome: 'none',
       gameMode: 'race',
       sessionPhase: 'race',
       racePhase: 'countdown',
       countdownSec: 3.2,
       raceTimeSec: 0,
-      position: PLAYER_GRID_INDEX + 1,
+      totalLaps: TOTAL_LAPS,
+      totalRacers: TOTAL_RACERS,
+      aiPaceMultiplier: 1.0,
+      position: TOTAL_RACERS,
       lap: 1,
       lapTimeSec: 0,
       bestLapSec: null,
@@ -340,17 +415,59 @@ export const useGameStore = create<TelemetryState>((set) => ({
       raceNonce: s.raceNonce + 1,
     }));
   },
+  startQuickRace: () => {
+    set((s) => {
+      const qr = s.quickRaceSettings;
+      configureRaceGrid({ laps: qr.laps, rivalCount: qr.rivals, includeDario: false });
+      resetRaceRegistry();
+      const totalRacers = qr.rivals + 1;
+      return {
+        isPaused: false,
+        prologueEvidenceOpen: false,
+        chapter01Outcome: 'none',
+        gameMode: 'race',
+        sessionPhase: 'race',
+        racePhase: 'countdown',
+        countdownSec: 3.2,
+        raceTimeSec: 0,
+        totalLaps: qr.laps,
+        totalRacers,
+        aiPaceMultiplier: QUICK_RACE_DIFFICULTY_MULTIPLIER[qr.difficulty],
+        position: totalRacers,
+        lap: 1,
+        lapTimeSec: 0,
+        bestLapSec: null,
+        lastLapSec: null,
+        nextCheckpoint: 1,
+        lastCheckpointIndex: 0,
+        bannerText: null,
+        standings: [],
+        boost: 35,
+        speedKmh: 0,
+        autoResetCountdown: 0,
+        isWrongWay: false,
+        stuckCountdown: 0,
+        raceNonce: s.raceNonce + 1,
+      };
+    });
+  },
   startPrologue: () => {
+    configureRaceGrid({ laps: 1, rivalCount: 0, includeDario: false });
     resetRaceRegistry();
+    track('chapter_start', { chapter: PROLOGUE_META.id });
     set((s) => ({
       isPaused: false,
       showNamePrompt: false,
       prologueEvidenceOpen: false,
+      chapter01Outcome: 'none',
       gameMode: 'prologue',
       sessionPhase: 'race',
       racePhase: 'racing',
       countdownSec: 0,
       raceTimeSec: 0,
+      totalLaps: 1,
+      totalRacers: 1,
+      aiPaceMultiplier: 1.0,
       position: 1,
       lap: 1,
       lapTimeSec: 0,
@@ -367,6 +484,78 @@ export const useGameStore = create<TelemetryState>((set) => ({
       stuckCountdown: 0,
       raceNonce: s.raceNonce + 1,
     }));
+  },
+  startChapter01Race: () => {
+    configureRaceGrid({
+      laps: CHAPTER_01_FIRST_LIGHT.laps,
+      rivalCount: CHAPTER_01_FIRST_LIGHT.rivals,
+      includeDario: true,
+    });
+    resetRaceRegistry();
+    track('chapter_start', { chapter: CHAPTER_01_FIRST_LIGHT.chapterId });
+    const totalRacers = CHAPTER_01_FIRST_LIGHT.rivals + 1;
+    set((s) => ({
+      isPaused: false,
+      showNamePrompt: false,
+      prologueEvidenceOpen: false,
+      chapter01Outcome: 'none',
+      gameMode: 'chapter01',
+      sessionPhase: 'race',
+      racePhase: 'countdown',
+      countdownSec: 3.2,
+      raceTimeSec: 0,
+      totalLaps: CHAPTER_01_FIRST_LIGHT.laps,
+      totalRacers,
+      aiPaceMultiplier: 1.0,
+      position: totalRacers,
+      lap: 1,
+      lapTimeSec: 0,
+      bestLapSec: null,
+      lastLapSec: null,
+      nextCheckpoint: 1,
+      lastCheckpointIndex: 0,
+      bannerText: null,
+      standings: [],
+      boost: 35,
+      speedKmh: 0,
+      autoResetCountdown: 0,
+      isWrongWay: false,
+      stuckCountdown: 0,
+      raceNonce: s.raceNonce + 1,
+    }));
+  },
+  completeChapter01Race: (position: number) => {
+    track('chapter_complete', {
+      chapter: CHAPTER_01_FIRST_LIGHT.chapterId,
+      position,
+    });
+    const succeeded = position <= CHAPTER_01_FIRST_LIGHT.targetTopPosition;
+    set((s) => {
+      if (!succeeded) {
+        return { chapter01Outcome: 'failure' };
+      }
+      const completed = s.storySave.completedChapterIds.includes(CHAPTER_01_FIRST_LIGHT.chapterId)
+        ? s.storySave.completedChapterIds
+        : [...s.storySave.completedChapterIds, CHAPTER_01_FIRST_LIGHT.chapterId];
+      const unlockedChapters = s.storySave.unlockedChapterIds.includes(
+        CHAPTER_01_FIRST_LIGHT.unlocksChapterId
+      )
+        ? s.storySave.unlockedChapterIds
+        : [...s.storySave.unlockedChapterIds, CHAPTER_01_FIRST_LIGHT.unlocksChapterId];
+      const unlockedClues = s.storySave.unlockedClueIds.includes(
+        CHAPTER_01_FIRST_LIGHT.rewardClueId
+      )
+        ? s.storySave.unlockedClueIds
+        : [...s.storySave.unlockedClueIds, CHAPTER_01_FIRST_LIGHT.rewardClueId];
+      const nextSave: StorySaveData = {
+        ...s.storySave,
+        completedChapterIds: completed,
+        unlockedChapterIds: unlockedChapters,
+        unlockedClueIds: unlockedClues,
+      };
+      saveStorySave(nextSave);
+      return { storySave: nextSave, chapter01Outcome: 'success' };
+    });
   },
   openNamePrompt: () => set({ showNamePrompt: true }),
   closeNamePrompt: () => set({ showNamePrompt: false }),
@@ -401,14 +590,23 @@ export const useGameStore = create<TelemetryState>((set) => ({
       const clues = s.storySave.unlockedClueIds.includes(clueId)
         ? s.storySave.unlockedClueIds
         : [...s.storySave.unlockedClueIds, clueId];
+      const completed = s.storySave.completedChapterIds.includes(PROLOGUE_META.id)
+        ? s.storySave.completedChapterIds
+        : [...s.storySave.completedChapterIds, PROLOGUE_META.id];
+      const unlocked = s.storySave.unlockedChapterIds.includes(CHAPTER_01_FIRST_LIGHT.chapterId)
+        ? s.storySave.unlockedChapterIds
+        : [...s.storySave.unlockedChapterIds, CHAPTER_01_FIRST_LIGHT.chapterId];
       const nextSave: StorySaveData = {
         ...s.storySave,
         prologueCompleted: true,
         prologueLessonIndex: PROLOGUE_LESSONS.length - 1,
+        completedChapterIds: completed,
+        unlockedChapterIds: unlocked,
         unlockedClueIds: clues,
       };
       saveStorySave(nextSave);
       track('prologue_complete');
+      track('chapter_complete', { chapter: PROLOGUE_META.id, position: 1 });
       return { storySave: nextSave, prologueEvidenceOpen: true };
     }),
   finishPrologueAndReturn: () => {
@@ -417,6 +615,7 @@ export const useGameStore = create<TelemetryState>((set) => ({
       prologueEvidenceOpen: false,
       isPaused: false,
       sessionPhase: 'showcase',
+      menuScreen: 'story_hub',
       gameMode: 'race',
       racePhase: 'countdown',
       raceNonce: s.raceNonce + 1,
@@ -429,8 +628,19 @@ export const useGameStore = create<TelemetryState>((set) => ({
       storySave: fresh,
       showNamePrompt: false,
       prologueEvidenceOpen: false,
+      chapter01Outcome: 'none',
       isPaused: false,
-      sessionPhase: s.sessionPhase === 'race' && s.gameMode === 'prologue' ? 'showcase' : s.sessionPhase,
+      sessionPhase:
+        s.sessionPhase === 'race' && (s.gameMode === 'prologue' || s.gameMode === 'chapter01')
+          ? 'showcase'
+          : s.sessionPhase,
+      menuScreen:
+        s.menuScreen === 'story_hub' ||
+        s.menuScreen === 'case_files' ||
+        s.menuScreen === 'evidence_board' ||
+        s.menuScreen === 'chapter_briefing'
+          ? 'main'
+          : s.menuScreen,
       gameMode: 'race',
       raceNonce: s.raceNonce + 1,
     }));
@@ -484,6 +694,14 @@ export const useGameStore = create<TelemetryState>((set) => ({
     }),
   toggleShowFps: () => set((s) => ({ showFps: !s.showFps })),
   setSessionPhase: (phase) => set({ sessionPhase: phase }),
+  setMenuScreen: (screen) => set({ menuScreen: screen }),
+  openGarage: (returnTo) => set({ menuScreen: 'garage', garageReturnScreen: returnTo }),
+  updateQuickRaceSettings: (partial) =>
+    set((s) => {
+      const next: QuickRaceSettings = { ...s.quickRaceSettings, ...partial };
+      saveQuickRaceSettings(next);
+      return { quickRaceSettings: next };
+    }),
   markIntroSeen: () => {
     try {
       window.sessionStorage.setItem('fc-intro-seen', 'true');

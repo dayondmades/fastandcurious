@@ -19,6 +19,16 @@ export const TOTAL_LAPS = 3;
 export const TOTAL_RACERS = 6;
 export const PLAYER_GRID_INDEX = 5; // P6 — sees all 5 rivals ahead on the starting grid
 
+export const DARIO_RIVAL_CONFIG: RivalConfig = {
+  id: 'rival-1',
+  name: 'DARIO KADE',
+  paintColor: '#d4a24c',
+  personality: 'late-braker',
+  gridIndex: 0,
+  basePace: 0.99,
+  laneBias: -0.9,
+};
+
 export const RIVAL_CONFIGS: RivalConfig[] = [
   {
     id: 'rival-1',
@@ -182,8 +192,63 @@ export const raceRegistry: RacerLiveState[] = [
   createInitialRacerState('player', 'YOU', true, '#e8502e', 'player', PLAYER_GRID_INDEX),
 ];
 
+let activeTotalLaps = TOTAL_LAPS;
+let activeRivalConfigs: RivalConfig[] = [...RIVAL_CONFIGS];
+let activePlayerGridIndex = PLAYER_GRID_INDEX;
+
+export function getActiveTotalLaps(): number {
+  return activeTotalLaps;
+}
+
+export function getActiveRivalConfigs(): RivalConfig[] {
+  return activeRivalConfigs;
+}
+
+export function getActivePlayerGridIndex(): number {
+  return activePlayerGridIndex;
+}
+
+/**
+ * Reconfigures the starting grid and live raceRegistry for Quick Race or Story Chapters.
+ */
+export function configureRaceGrid(opts: {
+  laps: number;
+  rivalCount: number;
+  includeDario?: boolean;
+}) {
+  const clampedRivals = Math.max(0, Math.min(RIVAL_CONFIGS.length, opts.rivalCount));
+  activeTotalLaps = Math.max(1, Math.floor(opts.laps));
+
+  const nextRivals = RIVAL_CONFIGS.slice(0, clampedRivals).map((cfg, idx) => {
+    if (opts.includeDario && idx === 0) {
+      return { ...DARIO_RIVAL_CONFIG, gridIndex: 0 };
+    }
+    return { ...cfg, gridIndex: idx };
+  });
+
+  activeRivalConfigs = nextRivals;
+  activePlayerGridIndex = clampedRivals;
+
+  raceRegistry.length = 0;
+  for (const cfg of nextRivals) {
+    raceRegistry.push(
+      createInitialRacerState(
+        cfg.id,
+        cfg.name,
+        false,
+        cfg.paintColor,
+        cfg.personality,
+        cfg.gridIndex
+      )
+    );
+  }
+  raceRegistry.push(
+    createInitialRacerState('player', 'YOU', true, '#e8502e', 'player', activePlayerGridIndex)
+  );
+}
+
 export function getRacerById(id: string): RacerLiveState {
-  return raceRegistry.find((r) => r.id === id)!;
+  return raceRegistry.find((r) => r.id === id) ?? raceRegistry[raceRegistry.length - 1];
 }
 
 export function resetRaceRegistry() {
@@ -274,7 +339,7 @@ export function computeStandings(): StandingEntry[] {
     finished: r.finished,
     finishTimeSec: r.finishTimeSec,
     bestLapSec: r.bestLapSec,
-    lap: Math.min(r.lap, TOTAL_LAPS),
+    lap: Math.min(r.lap, activeTotalLaps),
     gapMeters: Math.max(0, (leaderProg - r.totalProgress) * SPLINE_TRACK.totalLength),
   }));
 }

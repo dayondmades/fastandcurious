@@ -16,6 +16,7 @@ import {
   IconCamera,
   IconChevronLeft,
   IconChevronRight,
+  IconKey,
   IconMore,
   IconPause,
   IconPlay,
@@ -26,6 +27,9 @@ import {
   IconVolumeOff,
   IconVolumeOn,
 } from './HudIcons';
+import { CHAPTER_01_FIRST_LIGHT } from '../story/cases/case01/chapter01';
+import { formatDialogueText } from '../story/cases/case01/prologue';
+import { getCase01Clue } from '../story/cases/case01/clues';
 
 function formatLapTime(sec: number | null): string {
   if (sec === null) return '--:--.--';
@@ -69,6 +73,10 @@ export function Hud() {
   const isPortraitBlocked = useGameStore((s) => s.isPortraitBlocked);
   const sessionPhase = useGameStore((s) => s.sessionPhase);
   const gameMode = useGameStore((s) => s.gameMode);
+  const storySave = useGameStore((s) => s.storySave);
+  const chapter01Outcome = useGameStore((s) => s.chapter01Outcome);
+  const leaveToStoryHub = useGameStore((s) => s.leaveToStoryHub);
+  const leaveToEvidenceBoard = useGameStore((s) => s.leaveToEvidenceBoard);
   const prologueEvidenceOpen = useGameStore((s) => s.prologueEvidenceOpen);
   const racePhase = useGameStore((s) => s.racePhase);
   const countdownSec = useGameStore((s) => s.countdownSec);
@@ -427,6 +435,20 @@ export function Hud() {
         </div>
       )}
 
+      {/* Chapter 1 HUD Objective Badge (compact, unobstructed) */}
+      {gameMode === 'chapter01' &&
+        !isPaused &&
+        !isPortraitBlocked &&
+        racePhase !== 'finished' &&
+        racePhase !== 'menu' && (
+          <div className="chapter-obj-pill" aria-live="polite">
+            <span className="chapter-obj-kicker">CH 01 · FIRST LIGHT</span>
+            <span className="chapter-obj-goal">
+              {CHAPTER_01_FIRST_LIGHT.objectiveHud.toUpperCase()}
+            </span>
+          </div>
+        )}
+
       {/* Center 3-2-1-GO countdown or wrong-way / stuck / checkpoint banners */}
       {racePhase === 'countdown' && !isPaused && !isPortraitBlocked ? (
         <div className="hud-countdown">
@@ -466,7 +488,7 @@ export function Hud() {
             </div>
             <div className="pause-actions">
               <button type="button" className="results-restart-btn" onClick={togglePause}>
-                RESUME RACE
+                RESUME
               </button>
               <button type="button" className="pause-secondary-btn" onClick={toggleCameraMode}>
                 CAMERA: {cameraMode === 'first' ? 'FIRST PERSON (HOOD)' : 'THIRD PERSON (CHASE)'}
@@ -530,10 +552,10 @@ export function Hud() {
                 </button>
               )}
               <button type="button" className="pause-secondary-btn" onClick={restartRace}>
-                RESTART RACE
+                RESTART
               </button>
               <button type="button" className="pause-leave-btn" onClick={leaveRace}>
-                LEAVE GAME
+                QUIT TO MENU
               </button>
             </div>
           </div>
@@ -559,10 +581,121 @@ export function Hud() {
       )}
 
       {/* Results screen overlay */}
-      {racePhase === 'finished' && !isPortraitBlocked && (
+      {racePhase === 'finished' && !isPortraitBlocked && gameMode === 'chapter01' && (
+        <div className="results-backdrop" role="dialog" aria-label="Chapter 1 Results">
+          <div className="results-card chapter-result-card">
+            <div className="results-eyebrow">
+              {CHAPTER_01_FIRST_LIGHT.kicker}
+            </div>
+            <div className="results-headline">
+              {chapter01Outcome === 'success'
+                ? `${formatOrdinal(position).toUpperCase()} · TOP 3 SECURED`
+                : `${formatOrdinal(position).toUpperCase()} · OUTSIDE TOP 3`}
+            </div>
+
+            <div className="evidence-radio-quote">
+              {(chapter01Outcome === 'success'
+                ? CHAPTER_01_FIRST_LIGHT.successLines
+                : CHAPTER_01_FIRST_LIGHT.failureLines
+              ).map((line, i) => (
+                <p key={i}>
+                  <strong>{line.speaker}:</strong>{' '}
+                  {formatDialogueText(line.text, storySave.driverName)}
+                </p>
+              ))}
+            </div>
+
+            {chapter01Outcome === 'success' && (() => {
+              const clue = getCase01Clue(CHAPTER_01_FIRST_LIGHT.rewardClueId);
+              return (
+                <>
+                  <div className="evidence-slots">
+                    <div className="evidence-slot unlocked">
+                      <div className="evidence-slot-icon key">
+                        <IconKey size={20} />
+                      </div>
+                      <div className="evidence-slot-body">
+                        <div className="evidence-slot-head">
+                          <span className="evidence-slot-title">
+                            {clue?.title ?? "Dario's lap time"}
+                          </span>
+                          <span className="evidence-badge unlocked">ADDED TO BOARD</span>
+                        </div>
+                        <p className="evidence-slot-desc">{clue?.summary}</p>
+                      </div>
+                    </div>
+                  </div>
+                  <div className="chapter-unlock-banner">
+                    {CHAPTER_01_FIRST_LIGHT.unlocksChapterNotice}
+                  </div>
+                </>
+              );
+            })()}
+
+            <div className="results-table">
+              {standings.map((entry) => (
+                <div
+                  key={entry.id}
+                  className={`results-row ${entry.isPlayer ? 'player' : ''}`}
+                >
+                  <span className="results-pos">{formatOrdinal(entry.position)}</span>
+                  <span
+                    className="results-swatch"
+                    style={{ backgroundColor: entry.paintColor }}
+                  />
+                  <span className="results-name">{entry.name}</span>
+                  <span className="results-time">
+                    {entry.finished
+                      ? formatLapTime(entry.finishTimeSec)
+                      : entry.gapMeters < 5
+                        ? 'FINISHING'
+                        : `+${Math.round(entry.gapMeters)}m`}
+                  </span>
+                </div>
+              ))}
+            </div>
+
+            <div className="pause-actions">
+              {chapter01Outcome === 'success' ? (
+                <>
+                  <button
+                    type="button"
+                    className="results-restart-btn"
+                    onClick={leaveToEvidenceBoard}
+                  >
+                    EVIDENCE BOARD
+                  </button>
+                  <button
+                    type="button"
+                    className="pause-secondary-btn"
+                    onClick={leaveToStoryHub}
+                  >
+                    BACK TO HUB
+                  </button>
+                </>
+              ) : (
+                <>
+                  <button type="button" className="results-restart-btn" onClick={restartRace}>
+                    RETRY
+                  </button>
+                  <button
+                    type="button"
+                    className="pause-secondary-btn"
+                    onClick={leaveToStoryHub}
+                  >
+                    BACK TO HUB
+                  </button>
+                </>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {racePhase === 'finished' && !isPortraitBlocked && gameMode !== 'chapter01' && (
         <div className="results-backdrop">
           <div className="results-card">
-            <div className="results-eyebrow">RACE COMPLETE · {totalLaps} LAPS</div>
+            <div className="results-eyebrow">RACE COMPLETE · {totalLaps} {totalLaps === 1 ? 'LAP' : 'LAPS'}</div>
             <div className="results-headline">
               {formatOrdinal(position).toUpperCase()} OF {totalRacers}
             </div>
@@ -611,7 +744,7 @@ export function Hud() {
                 RACE AGAIN
               </button>
               <button type="button" className="pause-leave-btn" onClick={leaveRace}>
-                LEAVE GAME
+                QUIT TO MENU
               </button>
             </div>
           </div>
