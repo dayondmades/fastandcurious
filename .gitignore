@@ -7,3 +7,6 @@ dist/
 !.env.example
 tools/blender-mcp-addon.py
 .firebase/
+
+# Private story notes (kept local, not published)
+STORY_BIBLE.md
