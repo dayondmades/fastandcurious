@@ -60,9 +60,14 @@ type VehicleController = ReturnType<ReturnType<typeof useRapier>['world']['creat
 
 export function PlayerCar() {
   const { world } = useRapier();
+  const playerPaint = useGameStore((s) => s.playerPaint);
   const chassisRef = useRef<RapierRigidBody | null>(null);
   const vehicleRef = useRef<VehicleController | null>(null);
   const carModelRef = useRef<CarModelHandle | null>(null);
+
+  useEffect(() => {
+    getRacerById('player').paintColor = playerPaint;
+  }, [playerPaint]);
 
   // Internal physics simulation state (mutated inside fixed 60 Hz step)
   const sim = useRef({
@@ -856,9 +861,9 @@ export function PlayerCar() {
         restitution={0.15}
       />
 
-      {/* Hero GLB car model */}
+      {/* Hero GLB car model with player's chosen showcase paint */}
       <Suspense fallback={null}>
-        <CarModel ref={carModelRef} />
+        <CarModel ref={carModelRef} paintColor={playerPaint} />
       </Suspense>
     </RigidBody>
   );

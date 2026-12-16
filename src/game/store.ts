@@ -6,10 +6,32 @@ import {
   resetRaceRegistry,
   type StandingEntry,
 } from './raceRegistry';
+import { PLAYER_PAINT_SWATCHES } from './brand';
 
+export type SessionPhase = 'boot' | 'loading' | 'intro' | 'showcase' | 'race';
 export type RacePhase = 'menu' | 'countdown' | 'racing' | 'finished';
 export type CameraMode = 'third' | 'first';
 export type QualityTier = 'low' | 'medium' | 'high';
+
+function readStoredString(key: string, fallback: string): string {
+  if (typeof window === 'undefined') return fallback;
+  try {
+    const v = window.localStorage.getItem(key);
+    if (v) return v;
+  } catch {
+    // Ignore storage restrictions
+  }
+  return fallback;
+}
+
+function readSessionBool(key: string): boolean {
+  if (typeof window === 'undefined') return false;
+  try {
+    return window.sessionStorage.getItem(key) === 'true';
+  } catch {
+    return false;
+  }
+}
 
 function readStoredBool(key: string, fallback: boolean): boolean {
   if (typeof window === 'undefined') return fallback;
@@ -50,6 +72,13 @@ export interface TelemetryState {
   stuckCountdown: number; // 0..3.0s while stuck facing wall / wedged
   isPaused: boolean;
   isPortraitBlocked: boolean; // true on touch/mobile when held vertically
+  sessionPhase: SessionPhase;
+  introSeenInSession: boolean;
+  audioUnlocked: boolean;
+  loadProgress: number; // 0..100
+  loadStageText: string;
+  loadError: string | null;
+  playerPaint: string;
   racePhase: RacePhase;
   countdownSec: number; // 3.0 -> 0.0 during countdown
   raceTimeSec: number;
@@ -97,6 +126,12 @@ export interface TelemetryState {
         | 'setMasterVolume'
         | 'toggleMusicEnabled'
         | 'toggleShowFps'
+        | 'setSessionPhase'
+        | 'markIntroSeen'
+        | 'setAudioUnlocked'
+        | 'setLoadState'
+        | 'setPlayerPaint'
+        | 'startGame'
       >
     >
   ) => void;
@@ -114,6 +149,12 @@ export interface TelemetryState {
   setMasterVolume: (vol: number) => void;
   toggleMusicEnabled: () => void;
   toggleShowFps: () => void;
+  setSessionPhase: (phase: SessionPhase) => void;
+  markIntroSeen: () => void;
+  setAudioUnlocked: (unlocked: boolean) => void;
+  setLoadState: (progress: number, stageText: string, error?: string | null) => void;
+  setPlayerPaint: (hex: string) => void;
+  startGame: () => void;
 }
 
 const isCoarsePointerDevice =
@@ -134,6 +175,13 @@ export const useGameStore = create<TelemetryState>((set) => ({
   stuckCountdown: 0,
   isPaused: false,
   isPortraitBlocked: false,
+  sessionPhase: 'boot',
+  introSeenInSession: readSessionBool('fc-intro-seen'),
+  audioUnlocked: false,
+  loadProgress: 0,
+  loadStageText: 'Initializing engine...',
+  loadError: null,
+  playerPaint: readStoredString('fc-player-paint', PLAYER_PAINT_SWATCHES[0].hex),
   racePhase: 'countdown',
   countdownSec: 3.2,
   raceTimeSec: 0,
@@ -158,7 +206,7 @@ export const useGameStore = create<TelemetryState>((set) => ({
   qualityTier: isCoarsePointerDevice ? 'low' : 'high',
   audioMuted: readStoredBool('apex-dusk-muted', false),
   masterVolume: readStoredNumber('apex-dusk-volume', 0.75),
-  musicEnabled: readStoredBool('apex-dusk-music', false),
+  musicEnabled: readStoredBool('fc-music-enabled', true),
   showFps: false,
   fps: 60,
   drawCalls: 0,
@@ -200,7 +248,33 @@ export const useGameStore = create<TelemetryState>((set) => ({
     resetRaceRegistry();
     set((s) => ({
       isPaused: false,
-      racePhase: 'menu',
+      sessionPhase: 'showcase',
+      racePhase: 'countdown',
+      countdownSec: 3.2,
+      raceTimeSec: 0,
+      position: PLAYER_GRID_INDEX + 1,
+      lap: 1,
+      lapTimeSec: 0,
+      bestLapSec: null,
+      lastLapSec: null,
+      nextCheckpoint: 1,
+      lastCheckpointIndex: 0,
+      bannerText: null,
+      standings: [],
+      boost: 35,
+      speedKmh: 0,
+      autoResetCountdown: 0,
+      isWrongWay: false,
+      stuckCountdown: 0,
+      raceNonce: s.raceNonce + 1,
+    }));
+  },
+  startGame: () => {
+    resetRaceRegistry();
+    set((s) => ({
+      isPaused: false,
+      sessionPhase: 'race',
+      racePhase: 'countdown',
       countdownSec: 3.2,
       raceTimeSec: 0,
       position: PLAYER_GRID_INDEX + 1,
@@ -249,11 +323,35 @@ export const useGameStore = create<TelemetryState>((set) => ({
     set((s) => {
       const next = !s.musicEnabled;
       try {
-        window.localStorage.setItem('apex-dusk-music', String(next));
+        window.localStorage.setItem('fc-music-enabled', String(next));
       } catch {
         // Ignore
       }
       return { musicEnabled: next };
     }),
   toggleShowFps: () => set((s) => ({ showFps: !s.showFps })),
+  setSessionPhase: (phase) => set({ sessionPhase: phase }),
+  markIntroSeen: () => {
+    try {
+      window.sessionStorage.setItem('fc-intro-seen', 'true');
+    } catch {
+      // Ignore
+    }
+    set({ introSeenInSession: true });
+  },
+  setAudioUnlocked: (unlocked) => set({ audioUnlocked: unlocked }),
+  setLoadState: (progress, stageText, error = null) =>
+    set({
+      loadProgress: Math.max(0, Math.min(100, progress)),
+      loadStageText: stageText,
+      loadError: error,
+    }),
+  setPlayerPaint: (hex) => {
+    try {
+      window.localStorage.setItem('fc-player-paint', hex);
+    } catch {
+      // Ignore
+    }
+    set({ playerPaint: hex });
+  },
 }));

@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" rx="96" fill="#090e1a" />
+  <g transform="skewX(-11) translate(48, 0)" font-family="'Archivo Black', Impact, 'Arial Black', sans-serif" font-size="246" font-weight="900">
+    <text x="86" y="324" fill="#f4efe6">F</text>
+    <text x="234" y="324" fill="#f97316">C</text>
+  </g>
+  <line x1="84" y1="370" x2="388" y2="370" stroke="#f97316" stroke-width="14" stroke-linecap="round" />
+  <circle cx="422" cy="370" r="14" fill="#d4a24c" />
+</svg>

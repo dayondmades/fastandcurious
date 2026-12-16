@@ -1,6 +1,7 @@
 import { useEffect, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import { useGameStore, type QualityTier } from '../game/store';
 import { TUNING } from '../game/tuning';
+import { Wordmark } from './Wordmark';
 import {
   setTouchPointerDown,
   setTouchPointerUp,
@@ -66,6 +67,7 @@ export function Hud() {
   const stuckCountdown = useGameStore((s) => s.stuckCountdown);
   const isPaused = useGameStore((s) => s.isPaused);
   const isPortraitBlocked = useGameStore((s) => s.isPortraitBlocked);
+  const sessionPhase = useGameStore((s) => s.sessionPhase);
   const racePhase = useGameStore((s) => s.racePhase);
   const countdownSec = useGameStore((s) => s.countdownSec);
   const raceTimeSec = useGameStore((s) => s.raceTimeSec);
@@ -165,6 +167,43 @@ export function Hud() {
   const arcOffset = ARC_CIRCUMFERENCE * (1 - speedRatio);
   const gear = computeDisplayGear(speedKmh, forwardSpeedKmh);
   const steerBarPct = Math.max(-1, Math.min(1, -steerVisual)) * 46;
+
+  // Outside active race phase, only render the portrait Rotate-to-Landscape gate if needed
+  if (sessionPhase !== 'race') {
+    if (!isPortraitBlocked) return null;
+    return (
+      <div className="rotate-gate-overlay" role="dialog" aria-live="assertive">
+        <div className="rotate-gate-card">
+          <div className="rotate-phone-icon" aria-hidden="true">
+            <div className="rotate-phone-body" />
+          </div>
+          <Wordmark size="sm" />
+          <div className="rotate-gate-title">ROTATE TO LANDSCAPE</div>
+          <p className="rotate-gate-sub">
+            Turn your device sideways to race with tilt and pedal controls.
+          </p>
+        </div>
+      </div>
+    );
+  }
+
+  if (sessionPhase !== 'race') {
+    if (!isPortraitBlocked) return null;
+    return (
+      <div className="rotate-gate-overlay" role="dialog" aria-live="assertive">
+        <div className="rotate-gate-card">
+          <div className="rotate-phone-icon" aria-hidden="true">
+            <div className="rotate-phone-body" />
+          </div>
+          <Wordmark size="sm" />
+          <div className="rotate-gate-title">ROTATE TO LANDSCAPE</div>
+          <p className="rotate-gate-sub">
+            Turn your device sideways to race with tilt and pedal controls.
+          </p>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className={`hud-root ${touchUiVisible ? 'touch-mode' : ''}`}>
@@ -375,7 +414,7 @@ export function Hud() {
             <div className="rotate-phone-icon" aria-hidden="true">
               <div className="rotate-phone-body" />
             </div>
-            <div className="results-eyebrow">APEX DUSK</div>
+            <Wordmark size="sm" />
             <div className="rotate-gate-title">ROTATE TO LANDSCAPE</div>
             <p className="rotate-gate-sub">
               Turn your device sideways to race with tilt and pedal controls.
@@ -418,7 +457,9 @@ export function Hud() {
         <div className="results-backdrop">
           <div className="results-card pause-card">
             <div className="results-eyebrow">RACE PAUSED</div>
-            <div className="results-headline">APEX DUSK</div>
+            <div className="wordmark-center-row">
+              <Wordmark size="sm" />
+            </div>
             <div className="pause-actions">
               <button type="button" className="results-restart-btn" onClick={togglePause}>
                 RESUME RACE
@@ -500,7 +541,9 @@ export function Hud() {
         <div className="results-backdrop">
           <div className="results-card pause-card">
             <div className="results-eyebrow">COASTAL SUNSET CIRCUIT</div>
-            <div className="results-headline">APEX DUSK</div>
+            <div className="wordmark-center-row">
+              <Wordmark size="sm" />
+            </div>
             <p className="menu-subtitle">
               6-car race · 3 laps · Drift to charge nitro
             </p>

@@ -59,9 +59,14 @@ class ApexSoundEngine {
   private rivalOscs: OscillatorNode[] = [];
   private rivalGains: GainNode[] = [];
 
-  // Optional procedural music timer
-  private musicTimerId: number | null = null;
-  private musicStep = 0;
+  // Dual-track background music (/audio/intro.mp3 + /audio/race.mp3) routed through Web Audio GainNodes
+  // (Works reliably on iOS Safari where HTMLAudioElement.volume is read-only!)
+  private introAudio: HTMLAudioElement | null = null;
+  private raceAudio: HTMLAudioElement | null = null;
+  private introMusicGain: GainNode | null = null;
+  private raceMusicGain: GainNode | null = null;
+  private introVol = 0;
+  private raceVol = 0;
 
   private lastCountdownInt = -1;
   private lastRacePhase = 'countdown';
@@ -101,6 +106,29 @@ class ApexSoundEngine {
     for (let i = 0; i < noiseLen; i++) {
       data[i] = Math.random() * 2 - 1;
     }
+
+    // Prepare dual-track looping HTML5 Audio elements routed into Web Audio GainNodes -> masterGain
+    const introTrack = new Audio('/audio/intro.mp3');
+    introTrack.loop = true;
+    introTrack.preload = 'auto';
+    const introSrc = ctx.createMediaElementSource(introTrack);
+    const introGain = ctx.createGain();
+    introGain.gain.value = 0;
+    introSrc.connect(introGain);
+    introGain.connect(master);
+    this.introAudio = introTrack;
+    this.introMusicGain = introGain;
+
+    const raceTrack = new Audio('/audio/race.mp3');
+    raceTrack.loop = true;
+    raceTrack.preload = 'none';
+    const raceSrc = ctx.createMediaElementSource(raceTrack);
+    const raceGain = ctx.createGain();
+    raceGain.gain.value = 0;
+    raceSrc.connect(raceGain);
+    raceGain.connect(master);
+    this.raceAudio = raceTrack;
+    this.raceMusicGain = raceGain;
 
     // 1. Player Engine (sawtooth + sub triangle -> resonant lowpass)
     const engFilter = ctx.createBiquadFilter();
@@ -200,58 +228,70 @@ class ApexSoundEngine {
       this.rivalGains.push(rGain);
     }
 
-    this.startMusicLoop();
+    // Immediately sync music & gains on the unlocking gesture so showcase/intro music starts right away
+    this.update();
   }
 
-  private startMusicLoop() {
-    if (this.musicTimerId !== null || typeof window === 'undefined') return;
-    // Subtle sunset synthwave bass/arp notes (MIDI frequencies)
-    const bassNotes = [55, 55, 65.41, 65.41, 73.42, 73.42, 65.41, 61.74];
-    const arpNotes = [220, 261.63, 329.63, 392, 329.63, 261.63, 293.66, 329.63];
+  private updateMusicTracks(store: ReturnType<typeof useGameStore.getState>, now: number) {
+    const intro = this.introAudio;
+    const race = this.raceAudio;
+    const introGain = this.introMusicGain;
+    const raceGain = this.raceMusicGain;
+    if (!intro || !race || !introGain || !raceGain) return;
 
-    this.musicTimerId = window.setInterval(() => {
-      const ctx = this.ctx;
-      const master = this.masterGain;
-      const s = useGameStore.getState();
-      if (
-        !ctx ||
-        !master ||
-        !s.musicEnabled ||
-        s.audioMuted ||
-        s.isPaused ||
-        s.isPortraitBlocked ||
-        s.racePhase === 'menu'
-      ) {
-        return;
-      }
-      const now = ctx.currentTime;
-      const idx = this.musicStep % 8;
-      this.musicStep++;
+    const hardMuted =
+      !store.musicEnabled ||
+      store.audioMuted ||
+      store.isPaused ||
+      store.isPortraitBlocked ||
+      store.sessionPhase === 'boot' ||
+      store.sessionPhase === 'loading';
 
-      // Warm bass pulse
-      const bOsc = ctx.createOscillator();
-      const bGain = ctx.createGain();
-      bOsc.type = 'triangle';
-      bOsc.frequency.setValueAtTime(bassNotes[idx], now);
-      bGain.gain.setValueAtTime(0.06, now);
-      bGain.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
-      bOsc.connect(bGain);
-      bGain.connect(master);
-      bOsc.start(now);
-      bOsc.stop(now + 0.23);
+    // Immediately silence & pause both elements when muted, paused, or music disabled
+    if (hardMuted) {
+      this.introVol = 0;
+      this.raceVol = 0;
+      introGain.gain.setTargetAtTime(0, now, 0.015);
+      raceGain.gain.setTargetAtTime(0, now, 0.015);
+      intro.muted = true;
+      race.muted = true;
+      if (!intro.paused) intro.pause();
+      if (!race.paused) race.pause();
+      return;
+    }
 
-      // Soft dusk arp pluck
-      const aOsc = ctx.createOscillator();
-      const aGain = ctx.createGain();
-      aOsc.type = 'sine';
-      aOsc.frequency.setValueAtTime(arpNotes[idx], now);
-      aGain.gain.setValueAtTime(0.025, now);
-      aGain.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
-      aOsc.connect(aGain);
-      aGain.connect(master);
-      aOsc.start(now);
-      aOsc.stop(now + 0.17);
-    }, 240);
+    intro.muted = false;
+    race.muted = false;
+
+    const wantIntro =
+      store.sessionPhase === 'intro' || store.sessionPhase === 'showcase';
+    const wantRace = store.sessionPhase === 'race';
+
+    // Intro/Showcase at clean 0.58 mix; In-game Race at 0.36 mix (audible energy under engine & SFX)
+    const targetIntro = wantIntro ? 0.58 : 0;
+    const targetRace = wantRace ? 0.36 : 0;
+
+    // Smooth crossfade via Web Audio GainNodes (masterGain applies masterVolume on top)
+    const fadeStep = 0.06;
+    this.introVol += (targetIntro - this.introVol) * fadeStep;
+    this.raceVol += (targetRace - this.raceVol) * fadeStep;
+    if (Math.abs(this.introVol - targetIntro) < 0.004) this.introVol = targetIntro;
+    if (Math.abs(this.raceVol - targetRace) < 0.004) this.raceVol = targetRace;
+
+    introGain.gain.setTargetAtTime(this.introVol, now, 0.04);
+    raceGain.gain.setTargetAtTime(this.raceVol, now, 0.04);
+
+    if (wantIntro && intro.paused) {
+      intro.play().catch(() => {});
+    } else if (!wantIntro && this.introVol <= 0.004 && !intro.paused) {
+      intro.pause();
+    }
+
+    if (wantRace && race.paused) {
+      race.play().catch(() => {});
+    } else if (!wantRace && this.raceVol <= 0.004 && !race.paused) {
+      race.pause();
+    }
   }
 
   public playTone(freq: number, durationSec: number, volume = 0.18, type: OscillatorType = 'sine') {
@@ -289,6 +329,36 @@ class ApexSoundEngine {
     osc.stop(now + 0.2);
   }
 
+  public playIntroRumble() {
+    const ctx = this.ctx;
+    const master = this.masterGain;
+    const store = useGameStore.getState();
+    if (!ctx || !master || store.audioMuted) return;
+    const now = ctx.currentTime;
+    // Ensure master gain is audible during intro
+    master.gain.setTargetAtTime(store.masterVolume, now, 0.08);
+
+    // Deep dusk engine idle swell + subtle rain hiss over ~3.6 seconds
+    const osc = ctx.createOscillator();
+    const filter = ctx.createBiquadFilter();
+    const gain = ctx.createGain();
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(42, now);
+    osc.frequency.exponentialRampToValueAtTime(64, now + 2.2);
+    osc.frequency.exponentialRampToValueAtTime(48, now + 3.6);
+    filter.type = 'lowpass';
+    filter.frequency.setValueAtTime(160, now);
+    filter.frequency.linearRampToValueAtTime(340, now + 2.0);
+    gain.gain.setValueAtTime(0.001, now);
+    gain.gain.linearRampToValueAtTime(0.16, now + 0.9);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 3.7);
+    osc.connect(filter);
+    filter.connect(gain);
+    gain.connect(master);
+    osc.start(now);
+    osc.stop(now + 3.8);
+  }
+
   public update() {
     const ctx = this.ctx;
     const master = this.masterGain;
@@ -297,11 +367,31 @@ class ApexSoundEngine {
     const store = useGameStore.getState();
     const now = ctx.currentTime;
 
+    // Smoothly crossfade / duck / pause intro.mp3 and race.mp3
+    this.updateMusicTracks(store, now);
+
+    // Keep continuous race engine/wind/screech silent outside active racing
     const silent =
+      store.sessionPhase !== 'race' ||
       store.audioMuted ||
       store.isPaused ||
       store.isPortraitBlocked ||
       store.racePhase === 'menu';
+
+    if (
+      (store.sessionPhase === 'intro' || store.sessionPhase === 'showcase') &&
+      !store.audioMuted &&
+      !store.isPortraitBlocked
+    ) {
+      // Allow intro rumble & showcase music to play cleanly while silencing race oscillators
+      if (this.engGain) this.engGain.gain.setTargetAtTime(0, now, 0.05);
+      if (this.screechGain) this.screechGain.gain.setTargetAtTime(0, now, 0.05);
+      if (this.windGain) this.windGain.gain.setTargetAtTime(0, now, 0.05);
+      if (this.boostGain) this.boostGain.gain.setTargetAtTime(0, now, 0.05);
+      this.rivalGains.forEach((g) => g.gain.setTargetAtTime(0, now, 0.05));
+      master.gain.setTargetAtTime(store.masterVolume, now, 0.06);
+      return;
+    }
 
     const targetMaster = silent ? 0 : store.masterVolume;
     master.gain.setTargetAtTime(targetMaster, now, 0.04);
