@@ -1,5 +1,6 @@
 import { SPLINE_TRACK } from '../track/trackData';
 import { raceRegistry } from '../game/raceRegistry';
+import { DARIO_KADE_TUNING } from '../story/cases/case01/chapter01';
 
 const VIEW_W = 112;
 const VIEW_H = 88;
@@ -82,11 +83,41 @@ export function TrackMinimap() {
           stroke="#ff7a29"
           strokeWidth="1.4"
         />
-        {/* Rival dots */}
+        {/* Rival dots (Dario Kade marked in brass with "DK" in Chapter 1) */}
         {raceRegistry
           .filter((r) => !r.isPlayer)
           .map((r) => {
             const [cx, cy] = MINIMAP_META.project(r.position.x, r.position.z);
+            const isDario = r.name === DARIO_KADE_TUNING.name;
+            if (isDario) {
+              const labelX = cx > VIEW_W - 20 ? cx - 13 : cx + 5;
+              const labelY = cy < 12 ? cy + 8 : cy + 2;
+              return (
+                <g key={r.id}>
+                  <circle
+                    cx={cx}
+                    cy={cy}
+                    r="3.8"
+                    fill={DARIO_KADE_TUNING.paintColor}
+                    stroke="#090e1a"
+                    strokeWidth="1.3"
+                  />
+                  <text
+                    x={labelX}
+                    y={labelY}
+                    fill={DARIO_KADE_TUNING.paintColor}
+                    stroke="#090e1a"
+                    strokeWidth="2.2"
+                    paintOrder="stroke"
+                    fontSize="7"
+                    fontWeight="800"
+                    letterSpacing="0.6"
+                  >
+                    {DARIO_KADE_TUNING.minimapInitials}
+                  </text>
+                </g>
+              );
+            }
             return (
               <circle
                 key={r.id}

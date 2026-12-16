@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { SPLINE_TRACK } from '../track/trackData';
+import { STORY_RIVAL_TUNING } from '../story/storyRivalTuning';
 
 export type AiPersonality = 'aggressive' | 'smooth' | 'late-braker';
 
@@ -9,10 +10,14 @@ export interface RivalConfig {
   paintColor: string;
   personality: AiPersonality;
   gridIndex: number; // 0 = P1 .. 4 = P5
-  /** Base speed multiplier relative to player (starts slightly slower than player) */
+  /** Base speed multiplier relative to player */
   basePace: number;
   /** Preferred lane bias (-1..+1 meters) so rivals fan out naturally */
   laneBias: number;
+  /** True only for Dario Kade in Chapter 1 ("First Light") */
+  isDarioBoss?: boolean;
+  /** True for all Story mode rivals (uses STORY_RIVAL_TUNING, zero rubber-banding) */
+  isStoryRival?: boolean;
 }
 
 export const TOTAL_LAPS = 3;
@@ -20,13 +25,15 @@ export const TOTAL_RACERS = 6;
 export const PLAYER_GRID_INDEX = 5; // P6 — sees all 5 rivals ahead on the starting grid
 
 export const DARIO_RIVAL_CONFIG: RivalConfig = {
-  id: 'rival-1',
-  name: 'DARIO KADE',
-  paintColor: '#d4a24c',
-  personality: 'late-braker',
+  id: STORY_RIVAL_TUNING.dario.id,
+  name: STORY_RIVAL_TUNING.dario.name,
+  paintColor: STORY_RIVAL_TUNING.dario.paintColor,
+  personality: STORY_RIVAL_TUNING.dario.personality,
   gridIndex: 0,
-  basePace: 0.99,
-  laneBias: -0.9,
+  basePace: STORY_RIVAL_TUNING.dario.basePace * STORY_RIVAL_TUNING.globalPaceMultiplier,
+  laneBias: STORY_RIVAL_TUNING.dario.laneBias,
+  isDarioBoss: true,
+  isStoryRival: true,
 };
 
 export const RIVAL_CONFIGS: RivalConfig[] = [
@@ -131,7 +138,19 @@ export interface RacerLiveState {
   totalProgress: number;
   finished: boolean;
   finishTimeSec: number | null;
+  finishPosition: number | null;
+  lastLapSec: number | null;
   bestLapSec: number | null;
+}
+
+export interface CarLapTimeEntry {
+  id: string;
+  name: string;
+  isPlayer: boolean;
+  lap: number;
+  lastLapSec: number | null;
+  bestLapSec: number | null;
+  finishTimeSec: number | null;
 }
 
 export interface StandingEntry {
@@ -174,6 +193,8 @@ function createInitialRacerState(
     totalProgress: -0.02 - gridIndex * 0.002,
     finished: false,
     finishTimeSec: null,
+    finishPosition: null,
+    lastLapSec: null,
     bestLapSec: null,
   };
 }
@@ -215,19 +236,48 @@ export function configureRaceGrid(opts: {
   laps: number;
   rivalCount: number;
   includeDario?: boolean;
+  storyMode?: boolean;
 }) {
   const clampedRivals = Math.max(0, Math.min(RIVAL_CONFIGS.length, opts.rivalCount));
   activeTotalLaps = Math.max(1, Math.floor(opts.laps));
 
-  const nextRivals = RIVAL_CONFIGS.slice(0, clampedRivals).map((cfg, idx) => {
-    if (opts.includeDario && idx === 0) {
-      return { ...DARIO_RIVAL_CONFIG, gridIndex: 0 };
+  let nextRivals: RivalConfig[];
+  if (opts.storyMode || opts.includeDario) {
+    // Story mode uses STORY_RIVAL_TUNING (Dario P1 + tightly packed 0.97–0.995 field)
+    const mult = STORY_RIVAL_TUNING.globalPaceMultiplier;
+    nextRivals = [];
+    if (opts.includeDario && clampedRivals > 0) {
+      nextRivals.push({
+        ...DARIO_RIVAL_CONFIG,
+        basePace: STORY_RIVAL_TUNING.dario.basePace * mult,
+        gridIndex: 0,
+      });
     }
-    return { ...cfg, gridIndex: idx };
-  });
+    const packNeeded = clampedRivals - nextRivals.length;
+    for (let i = 0; i < packNeeded; i++) {
+      const entry = STORY_RIVAL_TUNING.pack[i];
+      if (!entry) break;
+      nextRivals.push({
+        id: entry.id,
+        name: entry.name,
+        paintColor: entry.paintColor,
+        personality: entry.personality,
+        gridIndex: nextRivals.length,
+        basePace: entry.basePace * mult,
+        laneBias: entry.laneBias,
+        isStoryRival: true,
+      });
+    }
+  } else {
+    // Quick Race rivals stay completely unchanged
+    nextRivals = RIVAL_CONFIGS.slice(0, clampedRivals).map((cfg, idx) => ({
+      ...cfg,
+      gridIndex: idx,
+    }));
+  }
 
   activeRivalConfigs = nextRivals;
-  activePlayerGridIndex = clampedRivals;
+  activePlayerGridIndex = nextRivals.length;
 
   raceRegistry.length = 0;
   for (const cfg of nextRivals) {
@@ -264,8 +314,49 @@ export function resetRaceRegistry() {
     r.totalProgress = -0.02 - r.gridIndex * 0.002;
     r.finished = false;
     r.finishTimeSec = null;
+    r.finishPosition = null;
+    r.lastLapSec = null;
     r.bestLapSec = null;
   }
+}
+
+/**
+ * Locks a car's finish immediately at the line with its exact interpolated crossing time.
+ * Finish position = 1 + number of cars that finished strictly before it.
+ * Once finished, a car's finishPosition can never be taken by a car crossing later.
+ */
+export function recordCarFinish(racerId: string, finishTimeSec: number): number {
+  const racer = getRacerById(racerId);
+  if (racer.finished && racer.finishPosition !== null) {
+    return racer.finishPosition;
+  }
+
+  racer.finished = true;
+  racer.finishTimeSec = finishTimeSec;
+  racer.totalProgress = activeTotalLaps + 1;
+
+  // Order all finished cars strictly by interpolated finishTimeSec (handles same-frame ties cleanly)
+  const finishedCars = raceRegistry
+    .filter((c) => c.finished)
+    .sort((a, b) => (a.finishTimeSec ?? 9999) - (b.finishTimeSec ?? 9999));
+
+  finishedCars.forEach((c, idx) => {
+    c.finishPosition = idx + 1;
+  });
+
+  return racer.finishPosition ?? finishedCars.length;
+}
+
+export function getLapTimes(): CarLapTimeEntry[] {
+  return raceRegistry.map((r) => ({
+    id: r.id,
+    name: r.name,
+    isPlayer: r.isPlayer,
+    lap: r.lap,
+    lastLapSec: r.lastLapSec,
+    bestLapSec: r.bestLapSec,
+    finishTimeSec: r.finishTimeSec,
+  }));
 }
 
 /**
@@ -321,6 +412,9 @@ export function findNearestFrameIndex(pos: THREE.Vector3, hintIdx: number): numb
 export function computeStandings(): StandingEntry[] {
   const sorted = [...raceRegistry].sort((a, b) => {
     if (a.finished && b.finished) {
+      const posA = a.finishPosition ?? 999;
+      const posB = b.finishPosition ?? 999;
+      if (posA !== posB) return posA - posB;
       return (a.finishTimeSec ?? 9999) - (b.finishTimeSec ?? 9999);
     }
     if (a.finished) return -1;
@@ -335,7 +429,7 @@ export function computeStandings(): StandingEntry[] {
     isPlayer: r.isPlayer,
     paintColor: r.paintColor,
     personality: r.personality,
-    position: idx + 1,
+    position: r.finished && r.finishPosition !== null ? r.finishPosition : idx + 1,
     finished: r.finished,
     finishTimeSec: r.finishTimeSec,
     bestLapSec: r.bestLapSec,

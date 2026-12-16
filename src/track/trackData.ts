@@ -620,14 +620,15 @@ const _deltaPrev = new THREE.Vector3();
 const _deltaCurr = new THREE.Vector3();
 
 /**
- * Checks whether a car moving from prevPos -> currPos crossed the given checkpoint
- * gate in the forward direction (within the track corridor).
+ * Returns the interpolated crossing fraction t in [0, 1] when a car moving from
+ * prevPos -> currPos crosses the given checkpoint gate in the forward direction,
+ * or null if it did not cross. Used to order same-frame finishes accurately.
  */
-export function hasCrossedCheckpoint(
+export function getCheckpointCrossingFraction(
   prevPos: THREE.Vector3,
   currPos: THREE.Vector3,
   cp: TrackCheckpoint
-): boolean {
+): number | null {
   _deltaPrev.subVectors(prevPos, cp.position);
   _deltaCurr.subVectors(currPos, cp.position);
 
@@ -636,11 +637,29 @@ export function hasCrossedCheckpoint(
 
   // Must cross from behind (<= 0) to ahead (> 0) within a reasonable single-step window
   if (!(prevAlong <= 0 && currAlong > 0 && currAlong - prevAlong < 20)) {
-    return false;
+    return null;
   }
 
   const lateral = Math.abs(_deltaCurr.dot(cp.right));
   const vertical = Math.abs(_deltaCurr.dot(cp.up));
 
-  return lateral <= TRACK_CONFIG.totalHalfWidth + 4.0 && vertical <= 8.0;
+  if (lateral > TRACK_CONFIG.totalHalfWidth + 4.0 || vertical > 8.0) {
+    return null;
+  }
+
+  const denom = currAlong - prevAlong;
+  if (denom <= 1e-6) return 1;
+  return THREE.MathUtils.clamp(-prevAlong / denom, 0, 1);
+}
+
+/**
+ * Checks whether a car moving from prevPos -> currPos crossed the given checkpoint
+ * gate in the forward direction (within the track corridor).
+ */
+export function hasCrossedCheckpoint(
+  prevPos: THREE.Vector3,
+  currPos: THREE.Vector3,
+  cp: TrackCheckpoint
+): boolean {
+  return getCheckpointCrossingFraction(prevPos, currPos, cp) !== null;
 }

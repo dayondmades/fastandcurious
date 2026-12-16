@@ -1,4 +1,4 @@
-import { useEffect, useState, type PointerEvent as ReactPointerEvent } from 'react';
+import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import { useGameStore, type QualityTier } from '../game/store';
 import { TUNING } from '../game/tuning';
 import { Wordmark } from './Wordmark';
@@ -16,7 +16,6 @@ import {
   IconCamera,
   IconChevronLeft,
   IconChevronRight,
-  IconKey,
   IconMore,
   IconPause,
   IconPlay,
@@ -27,9 +26,11 @@ import {
   IconVolumeOff,
   IconVolumeOn,
 } from './HudIcons';
-import { CHAPTER_01_FIRST_LIGHT } from '../story/cases/case01/chapter01';
-import { formatDialogueText } from '../story/cases/case01/prologue';
+import { CHAPTER_01_FIRST_LIGHT, DARIO_KADE_TUNING } from '../story/cases/case01/chapter01';
 import { getCase01Clue } from '../story/cases/case01/clues';
+import { getLapTimes } from '../game/raceRegistry';
+import { NoirDialogueScene } from './NoirDialogueScene';
+import { darioNameplateState } from '../game/darioNameplate';
 
 function formatLapTime(sec: number | null): string {
   if (sec === null) return '--:--.--';
@@ -75,6 +76,7 @@ export function Hud() {
   const gameMode = useGameStore((s) => s.gameMode);
   const storySave = useGameStore((s) => s.storySave);
   const chapter01Outcome = useGameStore((s) => s.chapter01Outcome);
+  const darioGapSec = useGameStore((s) => s.darioGapSec);
   const leaveToStoryHub = useGameStore((s) => s.leaveToStoryHub);
   const leaveToEvidenceBoard = useGameStore((s) => s.leaveToEvidenceBoard);
   const prologueEvidenceOpen = useGameStore((s) => s.prologueEvidenceOpen);
@@ -124,6 +126,36 @@ export function Hud() {
     () => typeof window !== 'undefined' && window.innerWidth <= 740
   );
   const [moreMenuOpen, setMoreMenuOpen] = useState(false);
+  const [ch01ResultStage, setCh01ResultStage] = useState<'dialogue' | 'standings'>('dialogue');
+  const darioPlateRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (gameMode === 'chapter01' && racePhase === 'finished') {
+      setCh01ResultStage('dialogue');
+    }
+  }, [gameMode, racePhase]);
+
+  // Lightweight RAF loop for Dario Kade's floating 3D-projected nameplate (Chapter 1 only, zero React re-renders)
+  useEffect(() => {
+    if (sessionPhase !== 'race' || gameMode !== 'chapter01') return;
+    let rafId = 0;
+    const syncPlate = () => {
+      const el = darioPlateRef.current;
+      if (el) {
+        if (darioNameplateState.visible && darioNameplateState.opacity > 0.02) {
+          el.style.opacity = darioNameplateState.opacity.toFixed(3);
+          el.style.transform = `translate3d(${darioNameplateState.xPct.toFixed(2)}vw, ${darioNameplateState.yPct.toFixed(2)}dvh, 0) translate(-50%, -100%)`;
+          el.style.visibility = 'visible';
+        } else {
+          el.style.opacity = '0';
+          el.style.visibility = 'hidden';
+        }
+      }
+      rafId = window.requestAnimationFrame(syncPlate);
+    };
+    rafId = window.requestAnimationFrame(syncPlate);
+    return () => window.cancelAnimationFrame(rafId);
+  }, [sessionPhase, gameMode]);
 
   useEffect(() => {
     const onResize = () => {
@@ -217,38 +249,72 @@ export function Hud() {
 
   return (
     <div className={`hud-root ${touchUiVisible ? 'touch-mode' : ''}`}>
+      {/* Floating brass nameplate above Dario Kade's coupe (Chapter 1 only, <= 80m, below HUD z-index) */}
+      {gameMode === 'chapter01' && (
+        <div
+          ref={darioPlateRef}
+          className="dario-nameplate"
+          aria-hidden="true"
+        >
+          <span className="dario-nameplate-label">{DARIO_KADE_TUNING.name}</span>
+          <span className="dario-nameplate-line" />
+        </div>
+      )}
+
       {/* Mature 3-zone Motorsport Top Bar: [Minimap] [Broadcast Standings] [Vector Icon Controls] */}
       <div className="hud-top">
         <div className="hud-top-left">
           {racePhase !== 'menu' && <TrackMinimap />}
         </div>
 
-        {racePhase !== 'menu' && gameMode === 'race' ? (
-          <div className="hud-race-panel">
-            <div className="hud-race-stat">
-              <span className="hud-race-label">POS</span>
-              <span className="hud-race-value pos">
-                {formatOrdinal(position)}
-                <small>/{totalRacers}</small>
-              </span>
+        {racePhase !== 'menu' && (gameMode === 'race' || gameMode === 'chapter01') ? (
+          <div className="hud-top-center">
+            <div className="hud-race-panel">
+              <div className="hud-race-stat">
+                <span className="hud-race-label">POS</span>
+                <span className="hud-race-value pos">
+                  {formatOrdinal(position)}
+                  <small>/{totalRacers}</small>
+                </span>
+              </div>
+              <div className="hud-race-divider" />
+              <div className="hud-race-stat">
+                <span className="hud-race-label">LAP</span>
+                <span className="hud-race-value mono">
+                  {Math.min(lap, totalLaps)}/{totalLaps}
+                </span>
+              </div>
+              <div className="hud-race-divider" />
+              <div className="hud-race-stat">
+                <span className="hud-race-label">TIME</span>
+                <span className="hud-race-value mono">{formatLapTime(lapTimeSec)}</span>
+              </div>
+              <div className="hud-race-divider hide-narrow" />
+              <div className="hud-race-stat hide-narrow">
+                <span className="hud-race-label">BEST</span>
+                <span className="hud-race-value mono best">{formatLapTime(bestLapSec)}</span>
+              </div>
             </div>
-            <div className="hud-race-divider" />
-            <div className="hud-race-stat">
-              <span className="hud-race-label">LAP</span>
-              <span className="hud-race-value mono">
-                {Math.min(lap, totalLaps)}/{totalLaps}
-              </span>
-            </div>
-            <div className="hud-race-divider" />
-            <div className="hud-race-stat">
-              <span className="hud-race-label">TIME</span>
-              <span className="hud-race-value mono">{formatLapTime(lapTimeSec)}</span>
-            </div>
-            <div className="hud-race-divider hide-narrow" />
-            <div className="hud-race-stat hide-narrow">
-              <span className="hud-race-label">BEST</span>
-              <span className="hud-race-value mono best">{formatLapTime(bestLapSec)}</span>
-            </div>
+
+            {gameMode === 'chapter01' &&
+              !isPaused &&
+              !isPortraitBlocked &&
+              racePhase !== 'finished' && (
+                <div className="chapter-obj-pill" aria-live="polite">
+                  <span className="chapter-obj-kicker">CH 01 · FIRST LIGHT</span>
+                  <span className="chapter-obj-goal">
+                    {CHAPTER_01_FIRST_LIGHT.objectiveHud.toUpperCase()}
+                  </span>
+                  {darioGapSec !== null && (
+                    <>
+                      <span className="chapter-obj-sep" aria-hidden="true">·</span>
+                      <span className="chapter-obj-gap">
+                        DARIO {darioGapSec >= 0 ? `+${darioGapSec.toFixed(1)}s` : `${darioGapSec.toFixed(1)}s`}
+                      </span>
+                    </>
+                  )}
+                </div>
+              )}
           </div>
         ) : (
           <div />
@@ -435,20 +501,6 @@ export function Hud() {
         </div>
       )}
 
-      {/* Chapter 1 HUD Objective Badge (compact, unobstructed) */}
-      {gameMode === 'chapter01' &&
-        !isPaused &&
-        !isPortraitBlocked &&
-        racePhase !== 'finished' &&
-        racePhase !== 'menu' && (
-          <div className="chapter-obj-pill" aria-live="polite">
-            <span className="chapter-obj-kicker">CH 01 · FIRST LIGHT</span>
-            <span className="chapter-obj-goal">
-              {CHAPTER_01_FIRST_LIGHT.objectiveHud.toUpperCase()}
-            </span>
-          </div>
-        )}
-
       {/* Center 3-2-1-GO countdown or wrong-way / stuck / checkpoint banners */}
       {racePhase === 'countdown' && !isPaused && !isPortraitBlocked ? (
         <div className="hud-countdown">
@@ -582,114 +634,116 @@ export function Hud() {
 
       {/* Results screen overlay */}
       {racePhase === 'finished' && !isPortraitBlocked && gameMode === 'chapter01' && (
-        <div className="results-backdrop" role="dialog" aria-label="Chapter 1 Results">
-          <div className="results-card chapter-result-card">
-            <div className="results-eyebrow">
-              {CHAPTER_01_FIRST_LIGHT.kicker}
-            </div>
-            <div className="results-headline">
-              {chapter01Outcome === 'success'
-                ? `${formatOrdinal(position).toUpperCase()} · TOP 3 SECURED`
-                : `${formatOrdinal(position).toUpperCase()} · OUTSIDE TOP 3`}
-            </div>
-
-            <div className="evidence-radio-quote">
-              {(chapter01Outcome === 'success'
+        ch01ResultStage === 'dialogue' ? (
+          <NoirDialogueScene
+            stamp="CASE 01 · PORT MARROW"
+            clockTime="00:41"
+            lines={
+              chapter01Outcome === 'success'
                 ? CHAPTER_01_FIRST_LIGHT.successLines
                 : CHAPTER_01_FIRST_LIGHT.failureLines
-              ).map((line, i) => (
-                <p key={i}>
-                  <strong>{line.speaker}:</strong>{' '}
-                  {formatDialogueText(line.text, storySave.driverName)}
-                </p>
-              ))}
+            }
+            driverName={storySave.driverName}
+            onComplete={() => setCh01ResultStage('standings')}
+          />
+        ) : (
+          <div className="noir-scene-backdrop" role="dialog" aria-label="Chapter 1 Standings">
+            <div className="noir-letterbox-bar top">
+              <span className="noir-stamp">CASE 01 · PORT MARROW</span>
+              <span className="noir-clock">00:42</span>
             </div>
 
-            {chapter01Outcome === 'success' && (() => {
-              const clue = getCase01Clue(CHAPTER_01_FIRST_LIGHT.rewardClueId);
-              return (
-                <>
-                  <div className="evidence-slots">
-                    <div className="evidence-slot unlocked">
-                      <div className="evidence-slot-icon key">
-                        <IconKey size={20} />
-                      </div>
-                      <div className="evidence-slot-body">
-                        <div className="evidence-slot-head">
-                          <span className="evidence-slot-title">
-                            {clue?.title ?? "Dario's lap time"}
-                          </span>
-                          <span className="evidence-badge unlocked">ADDED TO BOARD</span>
-                        </div>
-                        <p className="evidence-slot-desc">{clue?.summary}</p>
-                      </div>
-                    </div>
-                  </div>
-                  <div className="chapter-unlock-banner">
-                    {CHAPTER_01_FIRST_LIGHT.unlocksChapterNotice}
-                  </div>
-                </>
-              );
-            })()}
-
-            <div className="results-table">
-              {standings.map((entry) => (
-                <div
-                  key={entry.id}
-                  className={`results-row ${entry.isPlayer ? 'player' : ''}`}
-                >
-                  <span className="results-pos">{formatOrdinal(entry.position)}</span>
-                  <span
-                    className="results-swatch"
-                    style={{ backgroundColor: entry.paintColor }}
-                  />
-                  <span className="results-name">{entry.name}</span>
-                  <span className="results-time">
-                    {entry.finished
-                      ? formatLapTime(entry.finishTimeSec)
-                      : entry.gapMeters < 5
-                        ? 'FINISHING'
-                        : `+${Math.round(entry.gapMeters)}m`}
-                  </span>
+            <div className="noir-standings-stage">
+              <div className="noir-standings-head">
+                <div className="noir-titlecard-kicker">
+                  {chapter01Outcome === 'success'
+                    ? `${formatOrdinal(position).toUpperCase()} · FIRST LIGHT CLEARED`
+                    : `${formatOrdinal(position).toUpperCase()} · OUTSIDE TOP 3`}
                 </div>
-              ))}
+                <div className="noir-brass-rule" aria-hidden="true" />
+              </div>
+
+              {chapter01Outcome === 'success' && (() => {
+                const clue = getCase01Clue(CHAPTER_01_FIRST_LIGHT.rewardClueId);
+                return (
+                  <div className="noir-clue-strip">
+                    <span className="pinboard-tag">EXHIBIT 02 LOGGED</span>
+                    <span className="noir-clue-strip-title">
+                      {clue?.title ?? "Dario's lap time"}
+                    </span>
+                    <span className="noir-clue-strip-sub">
+                      {clue?.summary} · {CHAPTER_01_FIRST_LIGHT.unlocksChapterNotice}
+                    </span>
+                  </div>
+                );
+              })()}
+
+              <div className="noir-standings-table">
+                {standings.map((entry) => (
+                  <div
+                    key={entry.id}
+                    className={`noir-standings-row ${entry.isPlayer ? 'player' : ''}`}
+                  >
+                    <span className="noir-standings-pos">{formatOrdinal(entry.position)}</span>
+                    <span className="noir-standings-name">{entry.name}</span>
+                    <span className="noir-standings-time">
+                      {entry.finished
+                        ? formatLapTime(entry.finishTimeSec)
+                        : entry.gapMeters < 5
+                          ? 'Finishing'
+                          : `+${Math.round(entry.gapMeters)}m`}
+                    </span>
+                  </div>
+                ))}
+              </div>
+
+              <div className="noir-standings-actions">
+                {chapter01Outcome === 'success' ? (
+                  <>
+                    <button
+                      type="button"
+                      className="noir-primary-btn"
+                      onClick={leaveToEvidenceBoard}
+                    >
+                      EVIDENCE BOARD
+                    </button>
+                    <button
+                      type="button"
+                      className="dossier-text-back"
+                      onClick={leaveToStoryHub}
+                    >
+                      BACK TO HUB
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    <button
+                      type="button"
+                      className="noir-primary-btn"
+                      onClick={restartRace}
+                    >
+                      RETRY
+                    </button>
+                    <button
+                      type="button"
+                      className="dossier-text-back"
+                      onClick={leaveToStoryHub}
+                    >
+                      BACK TO HUB
+                    </button>
+                  </>
+                )}
+              </div>
             </div>
 
-            <div className="pause-actions">
-              {chapter01Outcome === 'success' ? (
-                <>
-                  <button
-                    type="button"
-                    className="results-restart-btn"
-                    onClick={leaveToEvidenceBoard}
-                  >
-                    EVIDENCE BOARD
-                  </button>
-                  <button
-                    type="button"
-                    className="pause-secondary-btn"
-                    onClick={leaveToStoryHub}
-                  >
-                    BACK TO HUB
-                  </button>
-                </>
-              ) : (
-                <>
-                  <button type="button" className="results-restart-btn" onClick={restartRace}>
-                    RETRY
-                  </button>
-                  <button
-                    type="button"
-                    className="pause-secondary-btn"
-                    onClick={leaveToStoryHub}
-                  >
-                    BACK TO HUB
-                  </button>
-                </>
-              )}
+            <div className="noir-letterbox-bar bottom">
+              <span className="noir-stamp">CHAPTER 1 · FIRST LIGHT</span>
+              <span className="noir-stamp">
+                {chapter01Outcome === 'success' ? 'TOP 3 SECURED' : 'NO PENALTY'}
+              </span>
             </div>
           </div>
-        </div>
+        )
       )}
 
       {racePhase === 'finished' && !isPortraitBlocked && gameMode !== 'chapter01' && (
@@ -816,13 +870,34 @@ export function Hud() {
         </div>
       )}
 
-      {/* F3 Debug Performance Overlay (FPS, Draw Calls, Quality Tier, DPR) */}
+      {/* F3 Debug Performance + Per-Car Lap Times Overlay */}
       {showFps && (
         <div className="fps-debug-badge" aria-live="off">
-          <span>{fps} FPS</span>
-          <span>DC {drawCalls}</span>
-          <span>{qualityTier.toUpperCase()}</span>
-          <span>DPR {activeDpr.toFixed(2)}</span>
+          <div className="fps-debug-row">
+            <span>{fps} FPS</span>
+            <span>DC {drawCalls}</span>
+            <span>{qualityTier.toUpperCase()}</span>
+            <span>DPR {activeDpr.toFixed(2)}</span>
+          </div>
+          {gameMode !== 'prologue' && (
+            <div className="fps-lap-table">
+              <div className="fps-lap-row head">
+                <span>CAR</span>
+                <span>LAST</span>
+                <span>BEST</span>
+              </div>
+              {getLapTimes().map((entry) => (
+                <div
+                  key={entry.id}
+                  className={`fps-lap-row ${entry.isPlayer ? 'player' : ''}`}
+                >
+                  <span>{entry.name}</span>
+                  <span>{formatLapTime(entry.lastLapSec)}</span>
+                  <span>{formatLapTime(entry.bestLapSec)}</span>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
       )}
 

@@ -1,4 +1,12 @@
 import type { ChapterRaceConfigData } from '../../types';
+import { STORY_RIVAL_TUNING } from '../../storyRivalTuning';
+
+/**
+ * Re-exported from shared STORY_RIVAL_TUNING for convenient Chapter 1 tuning in one place.
+ * Quick Race rivals and their difficulty setting never use this config.
+ */
+export const DARIO_KADE_TUNING = STORY_RIVAL_TUNING.dario;
+export { STORY_RIVAL_TUNING };
 
 /**
  * Case 01 — Chapter 1: "First Light"
@@ -14,7 +22,7 @@ export const CHAPTER_01_FIRST_LIGHT: ChapterRaceConfigData = {
   laps: 2,
   rivals: 5,
   targetTopPosition: 3,
-  featuredRivalName: 'DARIO KADE',
+  featuredRivalName: DARIO_KADE_TUNING.name,
   rewardClueId: 'dario-lap-time',
   unlocksChapterId: 'ch02-wet-pavement',
   unlocksChapterNotice: 'Chapter 2: Wet Pavement unlocked (Coming soon)',

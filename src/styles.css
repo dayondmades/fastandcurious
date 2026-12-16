@@ -2582,20 +2582,25 @@ body,
   gap: 8px;
 }
 
+.hud-top-center {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  pointer-events: none;
+}
+
 .chapter-obj-pill {
-  position: fixed;
-  top: max(62px, calc(env(safe-area-inset-top) + 54px));
-  left: 50%;
-  transform: translateX(-50%);
-  z-index: 12;
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  padding: 5px 12px;
+  gap: 7px;
+  padding: 4px 11px;
   border-radius: 999px;
-  background: rgba(9, 14, 26, 0.82);
+  background: rgba(9, 14, 26, 0.84);
   border: 1px solid rgba(212, 162, 76, 0.45);
   pointer-events: none;
+  white-space: nowrap;
 }
 
 .chapter-obj-kicker {
@@ -2624,8 +2629,8 @@ body,
   text-align: center;
 }
 
-/* Compact landscape phones (568x320, 667x375) */
-@media (max-width: 720px), (max-height: 410px) {
+/* Compact landscape phones (568x320, 667x375, 844x390) — primary CTAs visible without scrolling */
+@media (max-width: 900px) and (max-height: 440px) {
   .main-menu-list {
     width: min(290px, 64vw);
     gap: 5px;
@@ -2640,28 +2645,1317 @@ body,
   .main-menu-hint {
     display: none;
   }
-  .menu-panel-card {
-    padding: 12px 14px;
-    gap: 10px;
+  .menu-panel-overlay {
+    padding:
+      max(8px, env(safe-area-inset-top))
+      max(12px, env(safe-area-inset-right))
+      max(8px, env(safe-area-inset-bottom))
+      max(12px, env(safe-area-inset-left));
   }
-  .qr-grid,
-  .evidence-board-grid {
-    grid-template-columns: 1fr;
+  .menu-panel-card {
+    padding: 10px 14px;
+    gap: 8px;
+  }
+  .menu-panel-title {
+    font-size: 16px;
+  }
+  .results-eyebrow {
+    font-size: 9px;
+  }
+
+  /* Quick Race: 2-column grid + START RACE pinned to bottom edge */
+  .quick-race-card {
+    overflow: hidden;
+  }
+  .quick-race-card .qr-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px 10px;
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+  }
+  .quick-race-card .qr-track-pill {
+    padding: 7px 9px;
+    font-size: 10px;
+  }
+  .quick-race-card .quality-seg-btn {
+    padding: 7px 6px;
+    font-size: 10px;
+  }
+  .quick-race-card .menu-panel-footer {
+    flex-shrink: 0;
+    padding-top: 6px;
+    border-top: 1px solid rgba(212, 162, 76, 0.16);
+  }
+  .quick-race-card .start-game-btn {
+    min-height: 44px;
+    padding: 0 18px;
+    width: 100%;
+    font-size: 13px;
+  }
+
+  /* Chapter 1 Briefing: only dialogue lines scroll; START RACE & BACK TO HUB pinned at bottom */
+  .briefing-card {
+    height: 100%;
+    max-height: 100%;
+    overflow: hidden;
+    gap: 6px;
+  }
+  .briefing-card .wordmark-center-row {
+    display: none;
+  }
+  .briefing-objective-bar {
+    padding: 6px 10px;
+    gap: 8px;
+    flex-shrink: 0;
+  }
+  .briefing-obj-text {
+    font-size: 11px;
+  }
+  .briefing-dialogue-list {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    gap: 5px;
+    padding-right: 2px;
+  }
+  .briefing-line {
+    padding: 6px 9px;
+  }
+  .briefing-text {
+    font-size: 12px;
+    margin-top: 2px;
+  }
+  .briefing-actions {
+    flex-shrink: 0;
+    flex-direction: row;
+    gap: 8px;
+    padding-top: 6px;
+    border-top: 1px solid rgba(212, 162, 76, 0.16);
+  }
+  .briefing-actions .start-game-btn,
+  .briefing-actions .pause-secondary-btn {
+    flex: 1;
+    min-height: 44px;
+    padding: 0 12px;
+    font-size: 12px;
+  }
+
+  /* Story Hub: compact horizontal Next Mission + all 3 tiles visible at 568x320 */
+  .story-hub-card {
+    gap: 7px;
+  }
+  .story-hub-lead {
+    font-size: 11px;
+    line-height: 1.25;
   }
   .story-next-mission-box {
-    flex-direction: column;
-    align-items: stretch;
+    flex-direction: row;
+    align-items: center;
+    padding: 9px 12px;
+    gap: 10px;
+  }
+  .story-next-title {
+    font-size: 15px;
+  }
+  .story-next-desc {
+    font-size: 11px;
+    line-height: 1.25;
+  }
+  .story-next-btn {
+    min-width: 128px;
+    min-height: 44px;
+    padding: 0 12px;
+    font-size: 12px;
   }
   .story-hub-nav {
     grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 7px;
   }
   .story-hub-tile {
-    min-height: 60px;
-    padding: 8px 10px;
+    min-height: 54px;
+    padding: 7px 9px;
+    gap: 2px;
+  }
+  .story-tile-title {
+    font-size: 12px;
+  }
+  .story-tile-sub {
+    font-size: 9px;
+  }
+
+  .evidence-board-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 7px;
+  }
+
+  /* Chapter 1 HUD Objective pill below race stats — never overlaps */
+  .hud-top-center {
+    gap: 3px;
   }
   .chapter-obj-pill {
-    top: max(54px, calc(env(safe-area-inset-top) + 48px));
-    padding: 3px 10px;
+    padding: 2px 9px;
+    gap: 5px;
   }
+  .chapter-obj-kicker {
+    font-size: 9px;
+  }
+  .chapter-obj-goal {
+    font-size: 9.5px;
+  }
+}
+
+@media (max-width: 600px) and (max-height: 340px) {
+  .story-hub-lead {
+    display: none;
+  }
+}
+
+
+/* ============================================================================
+   NOIR STORY REDESIGN: Letterboxed Dialogue, Portraits, Dossier Hub,
+   Typed Case Index, Pinned Evidence Board, Minimal Standings
+   Palette: #090e1a navy | #d4a24c brass | #f4efe6 warm white | #f97316 speaker ONLY
+   ============================================================================ */
+
+/* --- Full-screen Letterboxed Noir Stage (Briefing, Results, Prologue Closing) --- */
+.noir-scene-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 42;
+  background: radial-gradient(ellipse at 30% 60%, rgba(16, 24, 44, 0.94), #090e1a 78%);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  color: #f4efe6;
+  pointer-events: auto;
+  cursor: pointer;
+}
+
+.noir-letterbox-bar {
+  height: clamp(36px, 8dvh, 72px);
+  flex-shrink: 0;
+  background: #04070f;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding:
+    0
+    max(24px, env(safe-area-inset-right))
+    0
+    max(24px, env(safe-area-inset-left));
+}
+
+.noir-letterbox-bar.top {
+  border-bottom: 1px solid rgba(212, 162, 76, 0.22);
+}
+
+.noir-letterbox-bar.bottom {
+  border-top: 1px solid rgba(212, 162, 76, 0.22);
+}
+
+.noir-stamp,
+.noir-clock {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: rgba(212, 162, 76, 0.78);
+}
+
+.noir-clock {
+  font-variant-numeric: tabular-nums;
+  color: rgba(244, 239, 230, 0.54);
+}
+
+.noir-scene-stage {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  padding: 16px max(32px, env(safe-area-inset-right)) 16px max(32px, env(safe-area-inset-left));
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+
+.noir-scene-group {
+  width: 100%;
+  max-width: 1100px;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 40px;
+}
+
+.noir-scene-portrait-col {
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+/* Fixed 4:5 portrait, ~62% of stage height (capped at 520px), full face visible */
+.noir-portrait-frame {
+  position: relative;
+  height: min(62%, 520px);
+  width: auto;
+  aspect-ratio: 4 / 5;
+  background: #060912;
+  overflow: hidden;
+  border-left: 1px solid rgba(244, 239, 230, 0.08);
+  border-top: 1px solid rgba(212, 162, 76, 0.2);
+}
+
+.noir-portrait-frame.compact {
+  width: 44px;
+  height: 55px;
+  aspect-ratio: 4 / 5;
+}
+
+.noir-silhouette-svg,
+.noir-portrait-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: top center;
+  display: block;
+}
+
+.noir-silhouette-svg.hidden {
+  opacity: 0;
+}
+
+.noir-portrait-img {
+  opacity: 0;
+  transition: opacity 0.2s ease;
+}
+
+.noir-portrait-img.visible {
+  opacity: 1;
+}
+
+.noir-portrait-rim {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 2px;
+  background: linear-gradient(
+    to bottom,
+    rgba(212, 162, 76, 0.85),
+    rgba(212, 162, 76, 0.4) 65%,
+    rgba(212, 162, 76, 0.08)
+  );
+  pointer-events: none;
+}
+
+.noir-scene-copy-col {
+  align-self: center;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  min-width: 0;
+}
+
+/* Sodium orange #f97316 is used ONLY for the speaker's name */
+.noir-speaker-name {
+  font-family: 'Archivo Black', sans-serif;
+  font-size: clamp(16px, 2.2vw, 22px);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: #f97316;
+  line-height: 1.1;
+}
+
+.noir-speaker-name.small {
+  font-size: 12px;
+  letter-spacing: 0.12em;
+}
+
+.noir-speaker-role {
+  margin-top: 3px;
+  font-size: 11px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: rgba(244, 239, 230, 0.48);
+}
+
+.noir-brass-rule {
+  width: 38px;
+  height: 1px;
+  background: #d4a24c;
+  margin: 12px 0 14px;
+}
+
+.noir-brass-rule.center {
+  margin: 12px auto 14px;
+}
+
+.noir-brass-rule.small {
+  width: 26px;
+  margin: 5px 0 6px;
+}
+
+.noir-dialogue-line {
+  font-family: 'Playfair Display', Georgia, serif;
+  font-style: italic;
+  font-size: clamp(20px, 2.4vw, 28px);
+  line-height: 1.38;
+  color: #f4efe6;
+  max-width: 34ch;
+  min-height: 2.8em;
+  margin: 0;
+}
+
+.noir-caret {
+  display: inline-block;
+  width: 2px;
+  height: 0.9em;
+  margin-left: 3px;
+  vertical-align: -0.1em;
+  background: #d4a24c;
+  animation: noirBlink 0.7s steps(2, start) infinite;
+}
+
+@keyframes noirBlink {
+  to {
+    opacity: 0;
+  }
+}
+
+/* Thin segmented progress bar (not dots) */
+.noir-segments {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.noir-segment {
+  width: 22px;
+  height: 2px;
+  background: rgba(244, 239, 230, 0.18);
+  transition: background 0.2s ease;
+}
+
+.noir-segment.done {
+  background: rgba(212, 162, 76, 0.55);
+}
+
+.noir-segment.active {
+  background: #d4a24c;
+}
+
+.noir-segments.compact .noir-segment {
+  width: 14px;
+}
+
+.noir-bar-controls {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.noir-advance-cue {
+  font-size: 10px;
+  letter-spacing: 0.18em;
+  color: rgba(244, 239, 230, 0.45);
+}
+
+.noir-skip-btn {
+  background: none;
+  border: none;
+  padding: 6px 2px;
+  min-height: 32px;
+  color: rgba(212, 162, 76, 0.85);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+.noir-skip-btn:hover {
+  color: #f4efe6;
+}
+
+/* --- Chapter Title Card & Evidence Reveal inside Letterbox --- */
+.noir-titlecard-stage,
+.noir-evidence-reveal-stage {
+  flex: 1;
+  min-height: 0;
+  width: min(640px, 100%);
+  margin: 0 auto;
+  padding: 12px 24px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  cursor: default;
+}
+
+.noir-titlecard-kicker {
+  font-family: 'Archivo Black', sans-serif;
+  font-size: clamp(20px, 3.6vw, 34px);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: #f4efe6;
+}
+
+.noir-titlecard-objective {
+  font-family: 'Playfair Display', Georgia, serif;
+  font-style: italic;
+  font-size: clamp(15px, 2vw, 20px);
+  color: rgba(244, 239, 230, 0.86);
+  max-width: 480px;
+  margin: 0 0 22px;
+  line-height: 1.45;
+}
+
+.noir-titlecard-actions {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+}
+
+/* Primary action button in story screens: flat noir navy + brass border, NO orange, NO gradient */
+.noir-primary-btn {
+  min-height: 44px;
+  padding: 0 28px;
+  background: rgba(212, 162, 76, 0.14);
+  border: 1px solid #d4a24c;
+  border-radius: 2px;
+  color: #f4efe6;
+  font-family: 'Archivo Black', sans-serif;
+  font-size: 13px;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition: background 0.14s ease, color 0.14s ease;
+}
+
+.noir-primary-btn:hover {
+  background: #d4a24c;
+  color: #090e1a;
+}
+
+/* --- Story Hub Dossier, Case Files Index, Evidence Pinboard --- */
+.dossier-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 34;
+  background: rgba(9, 14, 26, 0.9);
+  backdrop-filter: blur(6px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding:
+    max(14px, env(safe-area-inset-top))
+    max(18px, env(safe-area-inset-right))
+    max(14px, env(safe-area-inset-bottom))
+    max(18px, env(safe-area-inset-left));
+  pointer-events: auto;
+}
+
+.dossier-sheet {
+  width: min(720px, 100%);
+  max-height: 100%;
+  background: #090e1a;
+  border: 1px solid rgba(212, 162, 76, 0.28);
+  padding: 22px 26px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  color: #f4efe6;
+}
+
+.dossier-scroll-sheet {
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+.dossier-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid rgba(212, 162, 76, 0.22);
+}
+
+.dossier-stamp {
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: rgba(212, 162, 76, 0.85);
+}
+
+.dossier-text-back {
+  background: none;
+  border: none;
+  padding: 6px 0;
+  min-height: 36px;
+  color: rgba(244, 239, 230, 0.68);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+.dossier-text-back:hover {
+  color: #d4a24c;
+}
+
+.dossier-title-block {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.dossier-case-title {
+  font-family: 'Archivo Black', sans-serif;
+  font-size: clamp(22px, 3.6vw, 34px);
+  letter-spacing: 0.08em;
+  color: #f4efe6;
+  margin: 0;
+  line-height: 1.05;
+}
+
+.dossier-case-lead {
+  font-family: 'Playfair Display', Georgia, serif;
+  font-style: italic;
+  font-size: 14px;
+  color: rgba(244, 239, 230, 0.68);
+  margin: 0;
+}
+
+/* File-folder Next Mission row */
+.dossier-folder-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+
+.dossier-folder-tab {
+  padding: 4px 12px;
+  background: #101829;
+  border: 1px solid rgba(212, 162, 76, 0.42);
+  border-bottom: none;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: #d4a24c;
+}
+
+.dossier-folder-row {
+  width: 100%;
+  padding: 13px 16px;
+  background: #101829;
+  border: 1px solid rgba(212, 162, 76, 0.42);
+  color: #f4efe6;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.14s ease, background 0.14s ease;
+}
+
+.dossier-folder-row.open:hover {
+  border-color: #d4a24c;
+  background: #141f35;
+}
+
+.dossier-folder-row.sealed {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.dossier-folder-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.dossier-folder-title {
+  font-family: 'Archivo Black', sans-serif;
+  font-size: 16px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.dossier-folder-desc {
+  font-family: 'Playfair Display', Georgia, serif;
+  font-style: italic;
+  font-size: 13px;
+  color: rgba(244, 239, 230, 0.72);
+}
+
+.dossier-folder-action {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: #d4a24c;
+  flex-shrink: 0;
+}
+
+/* Plain text rows with thin brass rules */
+.dossier-nav-rows {
+  display: flex;
+  flex-direction: column;
+  border-top: 1px solid rgba(212, 162, 76, 0.26);
+}
+
+.dossier-nav-row {
+  width: 100%;
+  min-height: 46px;
+  padding: 10px 4px;
+  background: transparent;
+  border: none;
+  border-bottom: 1px solid rgba(212, 162, 76, 0.22);
+  color: #f4efe6;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  cursor: pointer;
+  text-align: left;
+  transition: padding-left 0.12s ease, color 0.12s ease;
+}
+
+.dossier-nav-row:hover {
+  padding-left: 8px;
+  color: #d4a24c;
+}
+
+.dossier-nav-label {
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+}
+
+.dossier-nav-meta {
+  font-size: 11px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: rgba(244, 239, 230, 0.52);
+  font-variant-numeric: tabular-nums;
+}
+
+/* --- Case Files Typed Index (small-caps state words, no pill badges) --- */
+.case-index-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.case-index-row {
+  width: 100%;
+  padding: 11px 4px;
+  background: transparent;
+  border: none;
+  border-bottom: 1px solid rgba(212, 162, 76, 0.18);
+  color: #f4efe6;
+  display: grid;
+  grid-template-columns: 34px minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: 12px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.case-index-row.playable:hover .case-index-title {
+  color: #d4a24c;
+}
+
+.case-index-row.unplayable {
+  opacity: 0.52;
+  cursor: not-allowed;
+}
+
+.case-index-num {
+  font-size: 11px;
+  letter-spacing: 0.14em;
+  color: rgba(212, 162, 76, 0.72);
+  font-variant-numeric: tabular-nums;
+}
+
+.case-index-body {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.case-index-head {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+}
+
+.case-index-title {
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.case-index-type {
+  font-size: 10px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: rgba(244, 239, 230, 0.44);
+}
+
+.case-index-summary {
+  font-family: 'Playfair Display', Georgia, serif;
+  font-style: italic;
+  font-size: 12px;
+  color: rgba(244, 239, 230, 0.66);
+}
+
+.case-index-state {
+  font-variant-caps: all-small-caps;
+  font-size: 12px;
+  letter-spacing: 0.14em;
+  color: rgba(244, 239, 230, 0.5);
+  white-space: nowrap;
+}
+
+.case-index-state.completed {
+  color: #d4a24c;
+}
+
+.case-index-state.available {
+  color: #f4efe6;
+}
+
+/* --- Evidence Board: Pinned Items + Covered Sealed Slots --- */
+.noir-pinboard-sheet {
+  background:
+    linear-gradient(rgba(212, 162, 76, 0.035) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(212, 162, 76, 0.035) 1px, transparent 1px),
+    #080c17;
+  background-size: 28px 28px;
+}
+
+.pinboard-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.noir-reveal-grid {
+  width: 100%;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin-bottom: 20px;
+  text-align: left;
+}
+
+.pinboard-item {
+  position: relative;
+  padding: 14px 15px 12px;
+  background: #0e1526;
+  border: 1px solid rgba(212, 162, 76, 0.36);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.pinboard-item.covered {
+  background:
+    repeating-linear-gradient(
+      -45deg,
+      rgba(244, 239, 230, 0.02),
+      rgba(244, 239, 230, 0.02) 6px,
+      transparent 6px,
+      transparent 12px
+    ),
+    #060a13;
+  border: 1px solid rgba(244, 239, 230, 0.14);
+}
+
+.pinboard-pin {
+  position: absolute;
+  top: 8px;
+  right: 10px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #d4a24c;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.7);
+}
+
+.pinboard-item.covered .pinboard-pin {
+  background: rgba(244, 239, 230, 0.22);
+}
+
+.pinboard-tag {
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: #d4a24c;
+}
+
+.pinboard-tag.muted {
+  color: rgba(244, 239, 230, 0.36);
+}
+
+.pinboard-title {
+  font-family: 'Archivo Black', sans-serif;
+  font-size: 14px;
+  letter-spacing: 0.05em;
+  color: #f4efe6;
+}
+
+.pinboard-summary {
+  margin: 0;
+  font-family: 'Playfair Display', Georgia, serif;
+  font-style: italic;
+  font-size: 12.5px;
+  line-height: 1.4;
+  color: rgba(244, 239, 230, 0.8);
+}
+
+.pinboard-origin {
+  margin-top: 4px;
+  font-size: 9.5px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: rgba(244, 239, 230, 0.46);
+}
+
+.pinboard-cover {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.pinboard-sealed-word {
+  font-variant-caps: all-small-caps;
+  font-size: 14px;
+  letter-spacing: 0.18em;
+  color: rgba(244, 239, 230, 0.42);
+}
+
+.pinboard-sealed-hint {
+  font-size: 11px;
+  color: rgba(244, 239, 230, 0.32);
+}
+
+/* --- Minimal Chapter 1 Standings Table (inside Letterbox) --- */
+.noir-standings-stage {
+  flex: 1;
+  min-height: 0;
+  width: min(540px, 100%);
+  margin: 0 auto;
+  padding: 10px 24px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 12px;
+  cursor: default;
+}
+
+.noir-standings-head {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+
+.noir-clue-strip {
+  padding: 8px 12px;
+  background: #0e1526;
+  border-left: 2px solid #d4a24c;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.noir-clue-strip-title {
+  font-family: 'Archivo Black', sans-serif;
+  font-size: 13px;
+  letter-spacing: 0.06em;
+  color: #f4efe6;
+}
+
+.noir-clue-strip-sub {
+  font-family: 'Playfair Display', Georgia, serif;
+  font-style: italic;
+  font-size: 12px;
+  color: rgba(244, 239, 230, 0.72);
+}
+
+.noir-standings-table {
+  display: flex;
+  flex-direction: column;
+  border-top: 1px solid rgba(212, 162, 76, 0.24);
+}
+
+.noir-standings-row {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr) auto;
+  align-items: center;
+  padding: 6px 4px;
+  border-bottom: 1px solid rgba(244, 239, 230, 0.1);
+  font-size: 12px;
+  color: rgba(244, 239, 230, 0.76);
+}
+
+.noir-standings-row.player {
+  color: #f4efe6;
+  font-weight: 700;
+  border-bottom-color: rgba(212, 162, 76, 0.45);
+}
+
+.noir-standings-pos {
+  font-variant-numeric: tabular-nums;
+  color: #d4a24c;
+  letter-spacing: 0.08em;
+}
+
+.noir-standings-name {
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.noir-standings-time {
+  font-variant-numeric: tabular-nums;
+  color: rgba(244, 239, 230, 0.62);
+}
+
+.noir-standings-actions {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  padding-top: 4px;
+}
+
+/* --- Prologue Noir Radio Strip (in-race, flat, no chat bubbles or pill badges) --- */
+.prologue-noir-strip {
+  position: fixed;
+  top: max(12px, env(safe-area-inset-top));
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 16;
+  width: min(500px, calc(100vw - 140px));
+  background: rgba(9, 14, 26, 0.9);
+  border-top: 1px solid rgba(212, 162, 76, 0.45);
+  border-bottom: 1px solid rgba(212, 162, 76, 0.25);
+  padding: 8px 12px;
+  display: flex;
+  align-items: flex-end;
+  gap: 12px;
+  pointer-events: none;
+}
+
+.prologue-noir-portrait {
+  flex-shrink: 0;
+}
+
+.prologue-noir-body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.prologue-noir-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.prologue-noir-role {
+  font-size: 9.5px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: rgba(244, 239, 230, 0.45);
+  margin-right: auto;
+}
+
+.prologue-noir-line {
+  margin: 0;
+  font-family: 'Playfair Display', Georgia, serif;
+  font-style: italic;
+  font-size: 14px;
+  line-height: 1.32;
+  color: #f4efe6;
+  max-width: 34ch;
+}
+
+.prologue-noir-action {
+  margin-top: 4px;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: #d4a24c;
+}
+
+/* --- Compact Landscape Phones (568x320, 667x375, 844x390) --- */
+@media (max-width: 900px) and (max-height: 440px) {
+  .noir-letterbox-bar {
+    height: 11dvh;
+    min-height: 30px;
+    padding:
+      0
+      max(14px, env(safe-area-inset-right))
+      0
+      max(14px, env(safe-area-inset-left));
+  }
+  .noir-stamp,
+  .noir-clock {
+    font-size: 9.5px;
+    letter-spacing: 0.18em;
+  }
+  .noir-scene-stage {
+    padding:
+      8px
+      max(16px, env(safe-area-inset-right))
+      8px
+      max(16px, env(safe-area-inset-left));
+  }
+  .noir-scene-group {
+    gap: 24px;
+  }
+  .noir-scene-portrait-col {
+    flex: 0 0 30%;
+    max-width: 30%;
+    height: 100%;
+  }
+  .noir-scene-portrait-col .noir-portrait-frame {
+    height: 92%;
+    max-height: 92%;
+    max-width: 100%;
+    width: auto;
+    aspect-ratio: 4 / 5;
+  }
+  .noir-scene-copy-col {
+    flex: 1;
+    min-width: 0;
+  }
+  .noir-speaker-name {
+    font-size: 14px;
+  }
+  .noir-speaker-role {
+    font-size: 9.5px;
+  }
+  .noir-brass-rule {
+    margin: 6px 0 8px;
+  }
+  .noir-dialogue-line {
+    font-size: clamp(16px, 3.2vw, 22px);
+    line-height: 1.3;
+    min-height: 2.4em;
+  }
+
+  /* Title card fits cleanly without scrolling at 568x320 */
+  .noir-titlecard-stage {
+    padding: 6px 16px;
+  }
+  .noir-titlecard-kicker {
+    font-size: 18px;
+  }
+  .noir-titlecard-objective {
+    font-size: 13px;
+    margin-bottom: 12px;
+  }
+  .noir-primary-btn {
+    min-height: 40px;
+    padding: 0 22px;
+    font-size: 12px;
+  }
+
+  /* Story Hub dossier fits cleanly at 568x320 with zero scrolling */
+  .dossier-overlay {
+    padding: 8px 14px;
+  }
+  .dossier-sheet {
+    padding: 10px 16px;
+    gap: 8px;
+  }
+  .dossier-topbar {
+    padding-bottom: 6px;
+  }
+  .dossier-case-title {
+    font-size: 18px;
+  }
+  .dossier-case-lead {
+    display: none;
+  }
+  .dossier-folder-tab {
+    padding: 2px 9px;
+    font-size: 8.5px;
+  }
+  .dossier-folder-row {
+    padding: 8px 12px;
+  }
+  .dossier-folder-title {
+    font-size: 13px;
+  }
+  .dossier-folder-desc {
+    font-size: 11px;
+  }
+  .dossier-nav-row {
+    min-height: 34px;
+    padding: 6px 2px;
+  }
+  .dossier-nav-label {
+    font-size: 12px;
+  }
+
+  /* Evidence reveal & Chapter 1 standings fit cleanly */
+  .noir-evidence-reveal-stage {
+    padding: 6px 16px;
+  }
+  .noir-reveal-grid {
+    gap: 8px;
+    margin-bottom: 10px;
+  }
+  .pinboard-item {
+    padding: 8px 10px;
+  }
+  .pinboard-summary {
+    font-size: 11px;
+  }
+  .noir-standings-stage {
+    padding: 6px 16px;
+    gap: 6px;
+  }
+  .noir-standings-row {
+    padding: 3px 2px;
+    font-size: 11px;
+  }
+  .noir-clue-strip {
+    padding: 5px 10px;
+  }
+
+  /* Prologue radio strip compact */
+  .prologue-noir-strip {
+    top: max(6px, env(safe-area-inset-top));
+    width: min(370px, calc(100vw - 126px));
+    padding: 6px 9px;
+    gap: 9px;
+  }
+  .prologue-noir-portrait .noir-portrait-frame.compact {
+    width: 34px;
+    height: 44px;
+  }
+  .prologue-noir-line {
+    font-size: 12px;
+  }
+  .prologue-noir-action {
+    font-size: 9px;
+  }
+}
+
+
+/* --- Chapter 1 Dario Kade Floating Nameplate & HUD Gap Readout --- */
+.dario-nameplate {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 6;
+  pointer-events: none;
+  visibility: hidden;
+  opacity: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0;
+  will-change: transform, opacity;
+}
+
+.dario-nameplate-label {
+  background: rgba(9, 14, 26, 0.86);
+  border: 1px solid #d4a24c;
+  border-radius: 4px;
+  padding: 4px 10px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.18em;
+  color: #d4a24c;
+  line-height: 1.1;
+  white-space: nowrap;
+  box-shadow: 0 2px 8px rgba(4, 7, 15, 0.55);
+}
+
+.dario-nameplate-line {
+  width: 1px;
+  height: 14px;
+  background: linear-gradient(to bottom, #d4a24c, rgba(212, 162, 76, 0.18));
+}
+
+.chapter-obj-sep {
+  color: rgba(212, 162, 76, 0.45);
+  font-size: 10px;
+}
+
+.chapter-obj-gap {
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  font-variant-numeric: tabular-nums;
+  color: #d4a24c;
+  white-space: nowrap;
+}
+
+@media (max-width: 900px) and (max-height: 440px) {
+  .chapter-obj-gap {
+    font-size: 9px;
+  }
+}
+
+
+/* --- F3 Debug Per-Car Lap Times --- */
+.fps-debug-badge {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+.fps-debug-row {
+  display: flex;
+  gap: 10px;
+}
+
+.fps-lap-table {
+  width: 100%;
+  border-top: 1px solid rgba(255, 255, 255, 0.14);
+  padding-top: 5px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+}
+
+.fps-lap-row {
+  display: grid;
+  grid-template-columns: 78px 54px 54px;
+  gap: 6px;
+  color: rgba(244, 239, 230, 0.78);
+}
+
+.fps-lap-row.head {
+  color: rgba(212, 162, 76, 0.75);
+  font-weight: 700;
+}
+
+.fps-lap-row.player {
+  color: #f4efe6;
+  font-weight: 700;
 }

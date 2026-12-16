@@ -205,38 +205,58 @@ export function SplineTrack() {
     };
   }, [roadTex, checkeredTex, skyMaterial, brakingBoardTextures]);
 
-  // Precompute oriented transforms for braking boards
+  // Precompute yaw-only upright transforms for braking boards (ignore spline pitch/roll)
   const brakingBoardTransforms = useMemo(() => {
-    const dummy = new THREE.Object3D();
+    const worldUp = new THREE.Vector3(0, 1, 0);
     return SPLINE_TRACK.brakingBoards.map((b, idx) => {
-      dummy.position.copy(b.position);
-      dummy.lookAt(b.lookAt);
+      const yaw = Math.atan2(b.lookAt.x - b.position.x, b.lookAt.z - b.position.z);
       return {
         position: b.position,
-        quaternion: dummy.quaternion.clone(),
+        quaternion: new THREE.Quaternion().setFromAxisAngle(worldUp, yaw),
         texture: brakingBoardTextures[idx],
       };
     });
   }, [brakingBoardTextures]);
 
-  // Precompute oriented transforms for checkpoint arches & start/finish strip
+  // Precompute yaw-only upright transforms for checkpoint arches & road-hugging start/finish line
   const checkpointTransforms = useMemo(() => {
+    const worldUp = new THREE.Vector3(0, 1, 0);
+    const halfSpanVal = TRACK_CONFIG.totalHalfWidth + 0.6;
     return SPLINE_TRACK.checkpoints.map((cp) => {
-      const rotMat = new THREE.Matrix4().makeBasis(cp.right, cp.up, cp.tangent);
-      const quat = new THREE.Quaternion().setFromRotationMatrix(rotMat);
-      return { cp, quat };
+      const yaw = Math.atan2(cp.tangent.x, cp.tangent.z);
+      const uprightQuat = new THREE.Quaternion().setFromAxisAngle(worldUp, yaw);
+      const roadQuat = new THREE.Quaternion().setFromRotationMatrix(
+        new THREE.Matrix4().makeBasis(cp.right, cp.up, cp.tangent)
+      );
+      // Each pillar base sits at its own road-edge ground height; overhead beam is level
+      const leftEdgeY = cp.right.y * -halfSpanVal;
+      const rightEdgeY = cp.right.y * halfSpanVal;
+      const beamY = Math.max(leftEdgeY, rightEdgeY) + 9.0;
+      const leftBaseY = leftEdgeY - 0.6;
+      const rightBaseY = rightEdgeY - 0.6;
+      const leftH = Math.max(2, beamY - leftBaseY);
+      const rightH = Math.max(2, beamY - rightBaseY);
+      return {
+        cp,
+        uprightQuat,
+        roadQuat,
+        beamY,
+        leftCenterY: leftBaseY + leftH * 0.5,
+        leftH,
+        rightCenterY: rightBaseY + rightH * 0.5,
+        rightH,
+      };
     });
   }, []);
 
-  // Precompute oriented transforms for corner chevron warning boards
+  // Precompute yaw-only upright transforms for corner chevron warning boards
   const chevronTransforms = useMemo(() => {
-    const dummy = new THREE.Object3D();
+    const worldUp = new THREE.Vector3(0, 1, 0);
     return SPLINE_TRACK.cornerChevrons.map((ch) => {
-      dummy.position.copy(ch.position);
-      dummy.lookAt(ch.lookAt);
+      const yaw = Math.atan2(ch.lookAt.x - ch.position.x, ch.lookAt.z - ch.position.z);
       return {
         position: ch.position,
-        quaternion: dummy.quaternion.clone(),
+        quaternion: new THREE.Quaternion().setFromAxisAngle(worldUp, yaw),
         isHairpin: ch.isHairpin,
       };
     });
@@ -306,60 +326,66 @@ export function SplineTrack() {
         <meshStandardMaterial color="#4e3340" roughness={0.92} side={THREE.DoubleSide} />
       </mesh>
 
-      {/* 3. Checkpoint Arches & Start/Finish Gantry (visual only — zero snagging) */}
-      {checkpointTransforms.map(({ cp, quat }) => {
-        const isStartFinish = cp.index === 0;
-        const isNext = cp.index === nextCheckpoint;
-        const beamColor = isStartFinish
-          ? '#ff7a29'
-          : isNext
-            ? '#38bdf8'
-            : '#ffbe6b';
-        const beamIntensity = isStartFinish ? 1.5 : isNext ? 2.1 : 0.45;
+      {/* 3. Checkpoint Arches & Start/Finish Gantry (yaw-only vertical pillars, level beams) */}
+      {checkpointTransforms.map(
+        ({ cp, uprightQuat, roadQuat, beamY, leftCenterY, leftH, rightCenterY, rightH }) => {
+          const isStartFinish = cp.index === 0;
+          const isNext = cp.index === nextCheckpoint;
+          const beamColor = isStartFinish
+            ? '#ff7a29'
+            : isNext
+              ? '#38bdf8'
+              : '#ffbe6b';
+          const beamIntensity = isStartFinish ? 1.5 : isNext ? 2.1 : 0.45;
 
-        return (
-          <group key={cp.index} position={cp.position} quaternion={quat}>
-            {/* Left & right gantry pillars */}
-            <mesh position={[-halfSpan, 4.6, 0]} castShadow>
-              <boxGeometry args={[0.9, 9.2, 0.9]} />
-              <meshStandardMaterial color="#252834" roughness={0.5} />
-            </mesh>
-            <mesh position={[halfSpan, 4.6, 0]} castShadow>
-              <boxGeometry args={[0.9, 9.2, 0.9]} />
-              <meshStandardMaterial color="#252834" roughness={0.5} />
-            </mesh>
+          return (
+            <group key={cp.index} position={cp.position}>
+              {/* Upright gantry structure (yaw-only: plumb pillars, level beam) */}
+              <group quaternion={uprightQuat}>
+                <mesh position={[-halfSpan, leftCenterY, 0]} castShadow>
+                  <boxGeometry args={[0.9, leftH, 0.9]} />
+                  <meshStandardMaterial color="#252834" roughness={0.5} />
+                </mesh>
+                <mesh position={[halfSpan, rightCenterY, 0]} castShadow>
+                  <boxGeometry args={[0.9, rightH, 0.9]} />
+                  <meshStandardMaterial color="#252834" roughness={0.5} />
+                </mesh>
 
-            {/* Overhead beam */}
-            <mesh position={[0, 9.0, 0]} castShadow>
-              <boxGeometry args={[halfSpan * 2 + 1.2, isStartFinish ? 1.4 : 0.85, 1.1]} />
-              <meshStandardMaterial color="#1f222d" roughness={0.45} />
-            </mesh>
+                {/* Level overhead beam */}
+                <mesh position={[0, beamY, 0]} castShadow>
+                  <boxGeometry args={[halfSpan * 2 + 1.2, isStartFinish ? 1.4 : 0.85, 1.1]} />
+                  <meshStandardMaterial color="#1f222d" roughness={0.45} />
+                </mesh>
 
-            {/* Emissive status bar */}
-            <mesh position={[0, isStartFinish ? 8.2 : 8.48, 0]}>
-              <boxGeometry args={[halfSpan * 2, 0.28, 1.16]} />
-              <meshStandardMaterial
-                color={beamColor}
-                emissive={beamColor}
-                emissiveIntensity={beamIntensity}
-              />
-            </mesh>
+                {/* Emissive status bar */}
+                <mesh position={[0, beamY - (isStartFinish ? 0.8 : 0.52), 0]}>
+                  <boxGeometry args={[halfSpan * 2, 0.28, 1.16]} />
+                  <meshStandardMaterial
+                    color={beamColor}
+                    emissive={beamColor}
+                    emissiveIntensity={beamIntensity}
+                  />
+                </mesh>
+              </group>
 
-            {/* Painted Start/Finish checkered line on road surface */}
-            {isStartFinish && (
-              <mesh position={[0, 0.04, 0]} rotation={[-Math.PI / 2, 0, 0]}>
-                <planeGeometry args={[TRACK_CONFIG.roadHalfWidth * 2, 3.6]} />
-                <meshStandardMaterial
-                  map={checkeredTex}
-                  roughness={0.8}
-                  polygonOffset
-                  polygonOffsetFactor={-1}
-                />
-              </mesh>
-            )}
-          </group>
-        );
-      })}
+              {/* Painted Start/Finish checkered line hugs road surface */}
+              {isStartFinish && (
+                <group quaternion={roadQuat}>
+                  <mesh position={[0, 0.04, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+                    <planeGeometry args={[TRACK_CONFIG.roadHalfWidth * 2, 3.6]} />
+                    <meshStandardMaterial
+                      map={checkeredTex}
+                      roughness={0.8}
+                      polygonOffset
+                      polygonOffsetFactor={-1}
+                    />
+                  </mesh>
+                </group>
+              )}
+            </group>
+          );
+        }
+      )}
 
       {/* 4. Hairpin & Sharp Corner Chevron Warning Boards */}
       {chevronTransforms.map((ch, idx) => (

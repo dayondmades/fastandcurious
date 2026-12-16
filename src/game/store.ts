@@ -110,6 +110,7 @@ export interface TelemetryState {
   quickRaceSettings: QuickRaceSettings;
   aiPaceMultiplier: number;
   chapter01Outcome: ChapterOutcome;
+  darioGapSec: number | null;
   introSeenInSession: boolean;
   audioUnlocked: boolean;
   loadProgress: number; // 0..100
@@ -257,6 +258,7 @@ export const useGameStore = create<TelemetryState>((set) => ({
   quickRaceSettings: loadQuickRaceSettings(),
   aiPaceMultiplier: 1.0,
   chapter01Outcome: 'none',
+  darioGapSec: null,
   introSeenInSession: readSessionBool('fc-intro-seen'),
   audioUnlocked: false,
   loadProgress: 0,
@@ -305,6 +307,7 @@ export const useGameStore = create<TelemetryState>((set) => ({
     set((s) => ({
       isPaused: false,
       chapter01Outcome: 'none',
+      darioGapSec: null,
       racePhase: 'countdown',
       countdownSec: 3.2,
       raceTimeSec: 0,
@@ -490,6 +493,7 @@ export const useGameStore = create<TelemetryState>((set) => ({
       laps: CHAPTER_01_FIRST_LIGHT.laps,
       rivalCount: CHAPTER_01_FIRST_LIGHT.rivals,
       includeDario: true,
+      storyMode: true,
     });
     resetRaceRegistry();
     track('chapter_start', { chapter: CHAPTER_01_FIRST_LIGHT.chapterId });
@@ -502,6 +506,7 @@ export const useGameStore = create<TelemetryState>((set) => ({
       gameMode: 'chapter01',
       sessionPhase: 'race',
       racePhase: 'countdown',
+      darioGapSec: null,
       countdownSec: 3.2,
       raceTimeSec: 0,
       totalLaps: CHAPTER_01_FIRST_LIGHT.laps,

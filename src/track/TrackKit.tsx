@@ -130,20 +130,20 @@ export function TrackKit() {
     const N = frames.length;
     const rng = mulberry32(4207);
 
-    // 1. Barrier guardrail posts + reflectors every 5 frames (~30 m) on both sides
+    // 1. Barrier guardrail posts + reflectors every 5 frames (~30 m) on both sides (yaw-only upright)
     const posts: { pos: THREE.Vector3; quat: THREE.Quaternion; isCorner: boolean }[] = [];
-    const rotMat = new THREE.Matrix4();
+    const worldUp = new THREE.Vector3(0, 1, 0);
     for (let i = 0; i < N; i += 5) {
       const f = frames[i];
-      rotMat.makeBasis(f.right, f.up, f.tangent);
-      const q = new THREE.Quaternion().setFromRotationMatrix(rotMat);
+      const yaw = Math.atan2(f.tangent.x, f.tangent.z);
+      const q = new THREE.Quaternion().setFromAxisAngle(worldUp, yaw);
       const isCorner = Math.abs(f.curvature) > 0.012;
       for (const side of [-1, 1]) {
-        const p = f.position
+        const edgePos = f.position
           .clone()
-          .addScaledVector(f.right, side * (TRACK_CONFIG.totalHalfWidth + 0.55))
-          .addScaledVector(f.up, 1.35);
-        posts.push({ pos: p, quat: q, isCorner });
+          .addScaledVector(f.right, side * (TRACK_CONFIG.totalHalfWidth + 0.55));
+        edgePos.y += 1.18; // vertical post center above its own road-edge height
+        posts.push({ pos: edgePos, quat: q, isCorner });
       }
     }
 
@@ -184,7 +184,7 @@ export function TrackKit() {
       }
     }
 
-    // 3. Trackside lamp poles on Start Straight + Canyon Hairpin
+    // 3. Trackside lamp poles on Start Straight + Canyon Hairpin (yaw-only upright, level arm)
     const lamps: { pos: THREE.Vector3; quat: THREE.Quaternion; side: number }[] = [];
     for (let i = 0; i < N; i += 7) {
       const f = frames[i];
@@ -192,8 +192,8 @@ export function TrackKit() {
       const onHairpin = f.u >= 0.62 && f.u <= 0.74;
       if (!onStartStraight && !onHairpin) continue;
 
-      rotMat.makeBasis(f.right, f.up, f.tangent);
-      const q = new THREE.Quaternion().setFromRotationMatrix(rotMat);
+      const yaw = Math.atan2(f.tangent.x, f.tangent.z);
+      const q = new THREE.Quaternion().setFromAxisAngle(worldUp, yaw);
       const side = onHairpin ? -1 : i % 14 === 0 ? -1 : 1;
       const p = f.position
         .clone()

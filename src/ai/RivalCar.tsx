@@ -11,16 +11,19 @@ import * as THREE from 'three';
 import { TUNING } from '../game/tuning';
 import { useGameStore } from '../game/store';
 import { CarModel, type CarModelHandle } from '../car/CarModel';
-import { SPLINE_TRACK, hasCrossedCheckpoint } from '../track/trackData';
+import { SPLINE_TRACK, getCheckpointCrossingFraction } from '../track/trackData';
 import {
   computeTotalProgress,
   findNearestFrameIndex,
   getGridSpawn,
   getRacerById,
   raceRegistry,
+  recordCarFinish,
   type RivalConfig,
 } from '../game/raceRegistry';
 import { computeAiControls, type AiBrainState } from './aiController';
+import { darioNameplateState } from '../game/darioNameplate';
+import { DARIO_KADE_TUNING } from '../story/cases/case01/chapter01';
 
 const WHEEL_MOUNTS: { pos: [number, number, number]; isFront: boolean }[] = [
   { pos: [TUNING.wheels.halfTrackWidth, TUNING.wheels.connectionY, TUNING.wheels.frontZ], isFront: true },
@@ -36,6 +39,9 @@ const _vel = new THREE.Vector3();
 const _currPos = new THREE.Vector3();
 const _resetQuat = new THREE.Quaternion();
 const _worldUp = new THREE.Vector3(0, 1, 0);
+const _plateWorld = new THREE.Vector3();
+const _camForward = new THREE.Vector3();
+const _toPlate = new THREE.Vector3();
 
 type VehicleController = ReturnType<ReturnType<typeof useRapier>['world']['createVehicleController']>;
 
@@ -57,6 +63,7 @@ export function RivalCar({ config }: RivalCarProps) {
     isBoosting: false,
     lastRaceNonce: 0,
     lap: 1,
+    elapsedRaceSec: 0,
     lapStartTimeSec: 0,
     nextCheckpoint: 1,
     prevPos: initialSpawn.position.clone(),
@@ -86,11 +93,17 @@ export function RivalCar({ config }: RivalCarProps) {
     sim.current.isBraking = false;
     sim.current.isBoosting = false;
     sim.current.lap = 1;
+    sim.current.elapsedRaceSec = 0;
     sim.current.lapStartTimeSec = 0;
     sim.current.nextCheckpoint = 1;
     sim.current.prevPos.copy(spawn.position);
     sim.current.brain.smoothLateralOffset = config.laneBias;
     sim.current.brain.stuckTimer = 0;
+    sim.current.brain.wasAheadOfPlayer = true;
+    sim.current.brain.fightBackTimer = 0;
+    sim.current.brain.fightBackCooldown = 0;
+    sim.current.brain.nitroBurstTimer = 0;
+    sim.current.brain.nitroCooldownTimer = 0;
   };
 
   const recoverOnSpline = (frameIndex: number) => {
@@ -244,20 +257,28 @@ export function RivalCar({ config }: RivalCarProps) {
       sim.current.brain.stuckTimer = 0;
     }
 
-    // Ordered checkpoint & lap progression for AI
+    // Advance rival's own race clock continuously during racing & after player finishes
+    sim.current.elapsedRaceSec += dt;
+
+    // Ordered checkpoint & lap progression for AI (with interpolated finish crossing time)
     const totalCps = SPLINE_TRACK.checkpoints.length;
     const raceTotalLaps = storeState.totalLaps;
     const expectedCp = SPLINE_TRACK.checkpoints[sim.current.nextCheckpoint];
-    if (!self.finished && expectedCp && hasCrossedCheckpoint(sim.current.prevPos, _currPos, expectedCp)) {
+    const crossingFrac =
+      !self.finished && expectedCp
+        ? getCheckpointCrossingFraction(sim.current.prevPos, _currPos, expectedCp)
+        : null;
+    if (crossingFrac !== null && expectedCp) {
       if (expectedCp.index === 0) {
-        const lapDuration = storeState.raceTimeSec - sim.current.lapStartTimeSec;
+        const exactTime = Math.max(0, sim.current.elapsedRaceSec - (1 - crossingFrac) * dt);
+        const lapDuration = Math.max(0, exactTime - sim.current.lapStartTimeSec);
+        self.lastLapSec = lapDuration;
         if (self.bestLapSec === null || lapDuration < self.bestLapSec) {
           self.bestLapSec = lapDuration;
         }
-        sim.current.lapStartTimeSec = storeState.raceTimeSec;
+        sim.current.lapStartTimeSec = exactTime;
         if (sim.current.lap >= raceTotalLaps) {
-          self.finished = true;
-          self.finishTimeSec = storeState.raceTimeSec;
+          recordCarFinish(config.id, exactTime);
         } else {
           sim.current.lap += 1;
           sim.current.nextCheckpoint = 1;
@@ -283,7 +304,7 @@ export function RivalCar({ config }: RivalCarProps) {
       self,
       raceRegistry,
       sim.current.brain,
-      storeState.raceTimeSec,
+      sim.current.elapsedRaceSec,
       dt
     );
 
@@ -323,8 +344,11 @@ export function RivalCar({ config }: RivalCarProps) {
 
     vehicle.updateVehicle(dt);
 
-    // Optional mild boost thrust for aggressive rivals
-    if (sim.current.isBoosting && horizSpeedMs < TUNING.engine.maxSpeedMs * 1.05) {
+    // Straight-line boost thrust (Story rivals capped below player's 70 m/s full boost; Quick Race unchanged)
+    const boostCapMs = config.isStoryRival
+      ? TUNING.engine.boostMaxSpeedMs * 0.96
+      : TUNING.engine.maxSpeedMs * 1.05;
+    if (sim.current.isBoosting && horizSpeedMs < boostCapMs) {
       const fx = _forward.x * TUNING.boost.force * 0.55 * dt;
       const fz = _forward.z * TUNING.boost.force * 0.55 * dt;
       body.applyImpulse({ x: fx, y: 0, z: fz }, true);
@@ -354,7 +378,18 @@ export function RivalCar({ config }: RivalCarProps) {
     }
   });
 
-  useFrame(() => {
+  // Clear Dario nameplate on unmount
+  useEffect(() => {
+    if (!config.isDarioBoss) return;
+    darioNameplateState.active = true;
+    return () => {
+      darioNameplateState.active = false;
+      darioNameplateState.visible = false;
+      darioNameplateState.opacity = 0;
+    };
+  }, [config.isDarioBoss]);
+
+  useFrame(({ camera }) => {
     const vehicle = vehicleRef.current;
     const model = carModelRef.current;
     if (!vehicle || !model) return;
@@ -379,6 +414,60 @@ export function RivalCar({ config }: RivalCarProps) {
     ];
 
     model.syncVisuals(susp, steer, rot, sim.current.isBraking, sim.current.isBoosting);
+
+    // Project floating "DARIO KADE" nameplate to screen coords (Chapter 1 Dario ONLY)
+    if (config.isDarioBoss) {
+      const body = chassisRef.current;
+      const st = useGameStore.getState();
+      if (!body || st.isPaused || st.racePhase === 'finished' || st.racePhase === 'menu') {
+        darioNameplateState.visible = false;
+        darioNameplateState.opacity = 0;
+        return;
+      }
+      const p = body.translation();
+      _plateWorld.set(p.x, p.y + 2.45, p.z);
+      camera.getWorldDirection(_camForward);
+      _toPlate.subVectors(_plateWorld, camera.position);
+      const dist = _toPlate.length();
+      const inFront = _toPlate.dot(_camForward) > 0;
+
+      if (!inFront || dist > DARIO_KADE_TUNING.nameplateMaxDistM || dist < 1.5) {
+        darioNameplateState.visible = false;
+        darioNameplateState.opacity = 0;
+        return;
+      }
+
+      _plateWorld.project(camera);
+      const xPct = (_plateWorld.x * 0.5 + 0.5) * 100;
+      const yPct = (-_plateWorld.y * 0.5 + 0.5) * 100;
+      const inView =
+        _plateWorld.z >= -1 &&
+        _plateWorld.z <= 1 &&
+        xPct >= 6 &&
+        xPct <= 94 &&
+        yPct >= 14 &&
+        yPct <= 84;
+
+      if (!inView) {
+        darioNameplateState.visible = false;
+        darioNameplateState.opacity = 0;
+        return;
+      }
+
+      const fadeSpan = Math.max(
+        1,
+        DARIO_KADE_TUNING.nameplateMaxDistM - DARIO_KADE_TUNING.nameplateFadeStartM
+      );
+      const opacity =
+        dist <= DARIO_KADE_TUNING.nameplateFadeStartM
+          ? 1
+          : Math.max(0, 1 - (dist - DARIO_KADE_TUNING.nameplateFadeStartM) / fadeSpan);
+
+      darioNameplateState.visible = opacity > 0.02;
+      darioNameplateState.xPct = xPct;
+      darioNameplateState.yPct = yPct;
+      darioNameplateState.opacity = opacity;
+    }
   });
 
   return (

@@ -13,8 +13,12 @@ import { useGameStore, type RacePhase } from '../game/store';
 import { sampleControls, clearBoostLatch } from './input';
 import { playerCarState } from './carState';
 import { CarModel, type CarModelHandle } from './CarModel';
-import { SPLINE_TRACK, hasCrossedCheckpoint } from '../track/trackData';
+import {
+  SPLINE_TRACK,
+  getCheckpointCrossingFraction,
+} from '../track/trackData';
 import { PROLOGUE_LESSONS } from '../story/cases/case01/prologue';
+import { DARIO_KADE_TUNING } from '../story/cases/case01/chapter01';
 import { track } from '../analytics/analytics';
 import {
   computeStandings,
@@ -24,6 +28,7 @@ import {
   getGridSpawn,
   getRacerById,
   raceRegistry,
+  recordCarFinish,
 } from '../game/raceRegistry';
 
 const WHEEL_MOUNTS: { name: string; pos: [number, number, number]; isFront: boolean }[] = [
@@ -90,10 +95,13 @@ export function PlayerCar() {
     lastResetNonce: 0,
     lastRaceNonce: 0,
     hudTimer: 0,
+    darioGapTimer: 0,
     // Stage 3: full 3-lap race state
     racePhase: 'countdown' as RacePhase,
     countdownSec: 3.2,
     raceTimeSec: 0,
+    lockedFinishPosition: null as number | null,
+    lockedFinishTimeSec: null as number | null,
     lap: 1,
     lapTimeSec: 0,
     bestLapSec: null as number | null,
@@ -153,6 +161,8 @@ export function PlayerCar() {
       st.racePhase === 'menu' ? 'menu' : isPrologue ? 'racing' : 'countdown';
     sim.current.countdownSec = isPrologue ? 0 : 3.2;
     sim.current.raceTimeSec = 0;
+    sim.current.lockedFinishPosition = null;
+    sim.current.lockedFinishTimeSec = null;
     sim.current.lap = 1;
     sim.current.lapTimeSec = 0;
     sim.current.bestLapSec = null;
@@ -306,6 +316,71 @@ export function PlayerCar() {
       sim.current.lastResetNonce = storeState.resetNonce;
       placeOnGrid();
       return;
+    }
+
+    // Helper to lock the player's finish immediately at the exact interpolated crossing time
+    const completePlayerFinish = (crossingFrac: number, stepDt: number) => {
+      const exactRaceTime = Math.max(0, sim.current.raceTimeSec - (1 - crossingFrac) * stepDt);
+      const exactLapTime = Math.max(0, sim.current.lapTimeSec - (1 - crossingFrac) * stepDt);
+      const selfEntry = getRacerById('player');
+
+      sim.current.lastLapSec = exactLapTime;
+      selfEntry.lastLapSec = exactLapTime;
+      if (sim.current.bestLapSec === null || exactLapTime < sim.current.bestLapSec) {
+        sim.current.bestLapSec = exactLapTime;
+        selfEntry.bestLapSec = exactLapTime;
+      }
+
+      const lockedPos = recordCarFinish('player', exactRaceTime);
+      sim.current.lockedFinishPosition = lockedPos;
+      sim.current.lockedFinishTimeSec = exactRaceTime;
+      sim.current.racePhase = 'finished';
+      playerCarState.positionRank = lockedPos;
+
+      const finalStandings = computeStandings();
+      if (storeState.gameMode === 'chapter01') {
+        useGameStore.getState().completeChapter01Race(lockedPos);
+      } else {
+        track('race_finish', {
+          position: lockedPos,
+          lap_time_sec: sim.current.bestLapSec ?? exactLapTime,
+          laps: storeState.totalLaps,
+        });
+      }
+      useGameStore.getState().setTelemetry({
+        isPaused: false,
+        racePhase: 'finished',
+        raceTimeSec: exactRaceTime,
+        bestLapSec: sim.current.bestLapSec,
+        lastLapSec: sim.current.lastLapSec,
+        position: lockedPos,
+        standings: finalStandings,
+        bannerText: null,
+      });
+    };
+
+    // Edge case: if the player crosses the finish line in the same frame Pause opens, the finish still counts
+    if (
+      storeState.isPaused &&
+      storeState.gameMode !== 'prologue' &&
+      sim.current.racePhase === 'racing' &&
+      sim.current.lap >= storeState.totalLaps &&
+      sim.current.nextCheckpoint === 0
+    ) {
+      const pNow = body.translation();
+      _currPos.set(pNow.x, pNow.y, pNow.z);
+      const pauseCrossFrac = getCheckpointCrossingFraction(
+        sim.current.prevPos,
+        _currPos,
+        SPLINE_TRACK.checkpoints[0]
+      );
+      if (pauseCrossFrac !== null) {
+        sim.current.raceTimeSec += dt;
+        sim.current.lapTimeSec += dt;
+        completePlayerFinish(pauseCrossFrac, dt);
+        sim.current.prevPos.copy(_currPos);
+        return;
+      }
     }
 
     // Freeze simulation cleanly while paused, on title menu, evidence card open, or held vertically on mobile
@@ -462,61 +537,39 @@ export function PlayerCar() {
       sim.current.stuckTimer = Math.max(0, sim.current.stuckTimer - dt * 2.5);
     }
 
-    // Ordered checkpoint detection (active in full race mode; skipped in Prologue tutorial)
+    // Ordered checkpoint detection (active in full race & Chapter 1; skipped in Prologue)
     const totalCps = SPLINE_TRACK.checkpoints.length;
     const expectedCp = SPLINE_TRACK.checkpoints[sim.current.nextCheckpoint];
     const raceTotalLaps = storeState.totalLaps;
-    if (
+    const crossingFrac =
       storeState.gameMode !== 'prologue' &&
       sim.current.racePhase === 'racing' &&
-      expectedCp &&
-      hasCrossedCheckpoint(sim.current.prevPos, _currPos, expectedCp)
-    ) {
+      expectedCp
+        ? getCheckpointCrossingFraction(sim.current.prevPos, _currPos, expectedCp)
+        : null;
+
+    if (crossingFrac !== null && expectedCp) {
       sim.current.lastCheckpointIndex = expectedCp.index;
       if (expectedCp.index === 0) {
-        const finishedTime = sim.current.lapTimeSec;
-        sim.current.lastLapSec = finishedTime;
-        const isNewBest =
-          sim.current.bestLapSec === null || finishedTime < sim.current.bestLapSec;
-        if (isNewBest) {
-          sim.current.bestLapSec = finishedTime;
-          self.bestLapSec = finishedTime;
-        }
-
         if (sim.current.lap >= raceTotalLaps) {
-          // Race complete!
-          self.finished = true;
-          self.finishTimeSec = sim.current.raceTimeSec;
-          self.totalProgress = raceTotalLaps + 1;
-          sim.current.racePhase = 'finished';
-          const finalStandings = computeStandings();
-          const myRank = finalStandings.find((s) => s.isPlayer)?.position ?? 1;
-          playerCarState.positionRank = myRank;
-          if (storeState.gameMode === 'chapter01') {
-            useGameStore.getState().completeChapter01Race(myRank);
-          } else {
-            track('race_finish', {
-              position: myRank,
-              lap_time_sec: sim.current.bestLapSec ?? finishedTime,
-              laps: raceTotalLaps,
-            });
-          }
-          useGameStore.getState().setTelemetry({
-            racePhase: 'finished',
-            raceTimeSec: sim.current.raceTimeSec,
-            bestLapSec: sim.current.bestLapSec,
-            lastLapSec: sim.current.lastLapSec,
-            position: myRank,
-            standings: finalStandings,
-            bannerText: null,
-          });
+          // Race complete — lock position & interpolated crossing time immediately at the line!
+          completePlayerFinish(crossingFrac, dt);
         } else {
+          const finishedTime = Math.max(0, sim.current.lapTimeSec - (1 - crossingFrac) * dt);
+          sim.current.lastLapSec = finishedTime;
+          self.lastLapSec = finishedTime;
+          const isNewBest =
+            sim.current.bestLapSec === null || finishedTime < sim.current.bestLapSec;
+          if (isNewBest) {
+            sim.current.bestLapSec = finishedTime;
+            self.bestLapSec = finishedTime;
+          }
           sim.current.bannerText = isNewBest
             ? `LAP ${sim.current.lap + 1}/${raceTotalLaps} · BEST ${formatTimeShort(finishedTime)}`
             : `LAP ${sim.current.lap + 1}/${raceTotalLaps} · ${formatTimeShort(finishedTime)}`;
           sim.current.bannerTimer = 2.6;
           sim.current.lap += 1;
-          sim.current.lapTimeSec = 0;
+          sim.current.lapTimeSec = (1 - crossingFrac) * dt;
           sim.current.nextCheckpoint = 1;
         }
       } else {
@@ -536,13 +589,13 @@ export function PlayerCar() {
     }
     sim.current.prevPos.copy(_currPos);
 
-    // If race finished, gently brake car to a smooth stop
+    // If race finished, coast and brake gently so the car doesn't impede finishing rivals
     if (sim.current.racePhase === 'finished') {
       vehicle.setWheelSteering(0, 0);
       vehicle.setWheelSteering(1, 0);
       for (let i = 0; i < 4; i++) {
         vehicle.setWheelEngineForce(i, 0);
-        vehicle.setWheelBrake(i, horizSpeedMs > 1 ? 85 : 35);
+        vehicle.setWheelBrake(i, horizSpeedMs > 1 ? 45 : 25);
       }
       sim.current.isBraking = horizSpeedMs > 1;
       sim.current.isBoosting = false;
@@ -881,13 +934,34 @@ export function PlayerCar() {
 
     // Throttle HUD store updates to ~20 Hz
     sim.current.hudTimer += dt;
+    sim.current.darioGapTimer += dt;
     if (sim.current.hudTimer >= 0.05) {
       sim.current.hudTimer = 0;
       const standings = computeStandings();
-      const myRank = standings.find((s) => s.isPlayer)?.position ?? 6;
+      // Once the player crosses the line, freeze HUD position & finish time at the locked values
+      const liveRank = standings.find((s) => s.isPlayer)?.position ?? 6;
+      const myRank = sim.current.lockedFinishPosition ?? liveRank;
       playerCarState.positionRank = myRank;
 
-      useGameStore.getState().setTelemetry({
+      // Update Dario Kade time gap ~2x/sec in Chapter 1 only using fixed reference lap speed
+      // (distance / reference speed so gap never balloons when player slows down or spins)
+      const st = useGameStore.getState();
+      let nextDarioGap = st.darioGapSec;
+      if (st.gameMode === 'chapter01' && sim.current.darioGapTimer >= 0.5) {
+        sim.current.darioGapTimer = 0;
+        const playerEntry = raceRegistry.find((r) => r.isPlayer);
+        const darioEntry = raceRegistry.find((r) => r.name === DARIO_KADE_TUNING.name);
+        if (playerEntry && darioEntry) {
+          const distDiffM =
+            (darioEntry.totalProgress - playerEntry.totalProgress) * SPLINE_TRACK.totalLength;
+          // Reference lap = 56.5s -> refSpeedMs = trackLength / 56.5 (~constant ~48-50 m/s)
+          const refSpeedMs = SPLINE_TRACK.totalLength / 56.5;
+          nextDarioGap = Math.round((distDiffM / refSpeedMs) * 10) / 10;
+        }
+      }
+
+      st.setTelemetry({
+        darioGapSec: st.gameMode === 'chapter01' ? nextDarioGap : null,
         speedKmh: playerCarState.speedMs * 3.6,
         forwardSpeedKmh: playerCarState.forwardSpeedMs * 3.6,
         steerVisual: playerCarState.steerInput,
@@ -901,7 +975,7 @@ export function PlayerCar() {
         racePhase:
           useGameStore.getState().racePhase === 'menu' ? 'menu' : sim.current.racePhase,
         countdownSec: sim.current.countdownSec,
-        raceTimeSec: sim.current.raceTimeSec,
+        raceTimeSec: sim.current.lockedFinishTimeSec ?? sim.current.raceTimeSec,
         position: myRank,
         lap: sim.current.lap,
         lapTimeSec: sim.current.lapTimeSec,

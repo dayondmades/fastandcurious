@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import { useGameStore } from '../game/store';
 import {
   PROLOGUE_FOUND_KEY_LINES,
@@ -5,15 +6,16 @@ import {
   PROLOGUE_META,
   formatDialogueText,
 } from '../story/cases/case01/prologue';
-import {
-  CASE01_LOCKED_SLOT_PREVIEW,
-  getCase01Clue,
-} from '../story/cases/case01/clues';
-import { IconKey, IconLock, IconRadio } from './HudIcons';
+import { CASE01_LOCKED_SLOT_PREVIEW, getCase01Clue } from '../story/cases/case01/clues';
+import { NoirDialogueScene } from './NoirDialogueScene';
+import { NoirPortrait } from './NoirPortrait';
+
+const RADIO_CHAR_MS = 25;
 
 /**
- * Prologue: "Dusk" — Noir radio dialogue strip + action prompt + closing Evidence card.
- * Keeps top-right Pause button and bottom mobile pedals/steering completely unobstructed.
+ * Prologue: "Dusk" — Noir radio strip (no rounded bubbles, no pill badges,
+ * single speaker line with typewriter reveal + thin segmented progress)
+ * and letterboxed closing dialogue scene -> minimal Evidence reveal.
  */
 export function PrologueOverlay() {
   const storySave = useGameStore((s) => s.storySave);
@@ -23,98 +25,138 @@ export function PrologueOverlay() {
   const prologueEvidenceOpen = useGameStore((s) => s.prologueEvidenceOpen);
   const finishPrologueAndReturn = useGameStore((s) => s.finishPrologueAndReturn);
 
+  const [closingStage, setClosingStage] = useState<'dialogue' | 'evidence'>('dialogue');
+
+  // Reset closing stage each time prologue evidence opens
+  useEffect(() => {
+    if (prologueEvidenceOpen) {
+      setClosingStage('dialogue');
+    }
+  }, [prologueEvidenceOpen]);
+
+  const lesson =
+    PROLOGUE_LESSONS[storySave.prologueLessonIndex] ?? PROLOGUE_LESSONS[0];
+
+  // Combine lesson lines cleanly into one concise radio transmission
+  const fullRadioText = lesson.radioLines
+    .map((l) => formatDialogueText(l.text, storySave.driverName))
+    .join(' ');
+
+  const prefersReducedMotion =
+    typeof window !== 'undefined' &&
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  const [revealed, setRevealed] = useState(prefersReducedMotion ? fullRadioText.length : 0);
+
+  useEffect(() => {
+    if (prefersReducedMotion) {
+      setRevealed(fullRadioText.length);
+      return;
+    }
+    setRevealed(0);
+    if (!fullRadioText.length) return;
+    const id = window.setInterval(() => {
+      setRevealed((prev) => {
+        if (prev >= fullRadioText.length) {
+          window.clearInterval(id);
+          return fullRadioText.length;
+        }
+        return prev + 1;
+      });
+    }, RADIO_CHAR_MS);
+    return () => window.clearInterval(id);
+  }, [lesson.id, fullRadioText, prefersReducedMotion]);
+
   if (isPortraitBlocked || isPaused) return null;
 
-  // Closing Evidence card when parked at the old address and the Brass key is found
+  // Closing sequence when parked at the old address: Dialogue scene -> minimal Evidence card
   if (prologueEvidenceOpen) {
+    if (closingStage === 'dialogue') {
+      return (
+        <NoirDialogueScene
+          stamp="CASE 01 · PORT MARROW"
+          clockTime="23:54"
+          lines={PROLOGUE_FOUND_KEY_LINES}
+          driverName={storySave.driverName}
+          onComplete={() => setClosingStage('evidence')}
+        />
+      );
+    }
+
     const clue = getCase01Clue(PROLOGUE_META.rewardClueId);
     return (
-      <div className="results-backdrop" role="dialog" aria-label="Evidence Found">
-        <div className="results-card evidence-card">
-          <div className="evidence-kicker">
-            <span>EVIDENCE</span>
-            <span>CASE 01 · {PROLOGUE_META.city.toUpperCase()}</span>
-          </div>
+      <div className="noir-scene-backdrop" role="dialog" aria-label="Evidence Logged">
+        <div className="noir-letterbox-bar top">
+          <span className="noir-stamp">CASE 01 · PORT MARROW</span>
+          <span className="noir-clock">23:55</span>
+        </div>
 
-          <div className="evidence-radio-quote">
-            {PROLOGUE_FOUND_KEY_LINES.map((line, i) => (
-              <p key={i}>
-                <strong>{line.speaker}:</strong>{' '}
-                {formatDialogueText(line.text, storySave.driverName)}
-              </p>
-            ))}
-          </div>
+        <div className="noir-evidence-reveal-stage">
+          <div className="noir-titlecard-kicker">EVIDENCE LOGGED</div>
+          <div className="noir-brass-rule center" aria-hidden="true" />
 
-          <div className="evidence-slots">
-            {/* Slot 1: Unlocked Brass key */}
-            <div className="evidence-slot unlocked">
-              <div className="evidence-slot-icon key">
-                <IconKey size={20} />
-              </div>
-              <div className="evidence-slot-body">
-                <div className="evidence-slot-head">
-                  <span className="evidence-slot-title">{clue?.title ?? 'Brass key'}</span>
-                  <span className="evidence-badge unlocked">LOGGED</span>
-                </div>
-                <p className="evidence-slot-desc">{clue?.summary}</p>
-              </div>
+          <div className="noir-reveal-grid">
+            <div className="pinboard-item pinned">
+              <span className="pinboard-pin" aria-hidden="true" />
+              <div className="pinboard-tag">EXHIBIT 01</div>
+              <div className="pinboard-title">{clue?.title ?? 'Brass key'}</div>
+              <p className="pinboard-summary">{clue?.summary}</p>
+              <div className="pinboard-origin">{clue?.foundAt}</div>
             </div>
 
-            {/* Slot 2: Visibly locked empty slot */}
-            <div className="evidence-slot locked" aria-label="Locked evidence slot">
-              <div className="evidence-slot-icon">
-                <IconLock size={18} />
-              </div>
-              <div className="evidence-slot-body">
-                <div className="evidence-slot-head">
-                  <span className="evidence-slot-title">
-                    {CASE01_LOCKED_SLOT_PREVIEW.title}
-                  </span>
-                  <span className="evidence-badge locked">SEALED</span>
-                </div>
-                <p className="evidence-slot-desc">{CASE01_LOCKED_SLOT_PREVIEW.hint}</p>
+            <div className="pinboard-item covered" aria-label="Sealed evidence slot">
+              <span className="pinboard-pin" aria-hidden="true" />
+              <div className="pinboard-cover">
+                <span className="pinboard-tag muted">EXHIBIT 02</span>
+                <span className="pinboard-sealed-word">Sealed</span>
+                <span className="pinboard-sealed-hint">
+                  {CASE01_LOCKED_SLOT_PREVIEW.hint}
+                </span>
               </div>
             </div>
           </div>
 
           <button
             type="button"
-            className="start-game-btn"
+            className="noir-primary-btn"
             onClick={finishPrologueAndReturn}
           >
             CONTINUE
           </button>
         </div>
+
+        <div className="noir-letterbox-bar bottom">
+          <span className="noir-stamp">PROLOGUE · DUSK COMPLETE</span>
+          <span className="noir-stamp">STORY HUB UNLOCKED</span>
+        </div>
       </div>
     );
   }
 
-  const lesson =
-    PROLOGUE_LESSONS[storySave.prologueLessonIndex] ?? PROLOGUE_LESSONS[0];
   const promptText = touchUiVisible ? lesson.touchPrompt : lesson.desktopPrompt;
 
   return (
-    <div className="prologue-hud" aria-live="polite">
-      <div className="prologue-radio-card">
-        <div className="prologue-radio-head">
-          <span className="prologue-radio-channel">
-            <IconRadio size={13} />
-            <span>NIGHT SHIFT · PIM</span>
-          </span>
-          <span className="prologue-step-pill">
-            {lesson.stepNumber}/{PROLOGUE_LESSONS.length} · {lesson.label}
-          </span>
+    <div className="prologue-noir-strip" aria-live="polite">
+      <div className="prologue-noir-portrait">
+        <NoirPortrait speaker="Pim" compact />
+      </div>
+      <div className="prologue-noir-body">
+        <div className="prologue-noir-meta">
+          <span className="noir-speaker-name small">Pim</span>
+          <span className="prologue-noir-role">Night Shift Radio</span>
+          <div className="noir-segments compact" aria-label={`Step ${lesson.stepNumber} of ${PROLOGUE_LESSONS.length}`}>
+            {PROLOGUE_LESSONS.map((l, idx) => (
+              <span
+                key={l.id}
+                className={`noir-segment ${idx < storySave.prologueLessonIndex ? 'done' : idx === storySave.prologueLessonIndex ? 'active' : ''}`}
+              />
+            ))}
+          </div>
         </div>
-
-        <div className="prologue-radio-lines">
-          {lesson.radioLines.map((line, idx) => (
-            <p key={idx} className="prologue-radio-line">
-              {formatDialogueText(line.text, storySave.driverName)}
-            </p>
-          ))}
-        </div>
-
-        <div className="prologue-action-prompt">{promptText}</div>
+        <div className="noir-brass-rule small" aria-hidden="true" />
+        <p className="prologue-noir-line">{fullRadioText.slice(0, revealed)}</p>
+        <div className="prologue-noir-action">{promptText}</div>
       </div>
     </div>
   );

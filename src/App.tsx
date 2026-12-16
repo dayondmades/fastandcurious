@@ -16,7 +16,13 @@ import { SplineTrack } from './track/SplineTrack';
 import { RivalCar } from './ai';
 import { PostFx, WorldFx, SpeedOverlay } from './fx';
 import { soundEngine } from './audio';
-import { getActiveRivalConfigs, computeStandings, type StandingEntry } from './game/raceRegistry';
+import {
+  getActiveRivalConfigs,
+  computeStandings,
+  getLapTimes,
+  type CarLapTimeEntry,
+  type StandingEntry,
+} from './game/raceRegistry';
 import { GAME_TITLE } from './game/brand';
 import { Hud } from './ui/Hud';
 import { LoadingScreen } from './ui/LoadingScreen';
@@ -51,6 +57,7 @@ declare global {
         positionRank: number;
       };
       getStandings: () => StandingEntry[];
+      getLapTimes: () => CarLapTimeEntry[];
       setAutopilot: typeof setAutopilotOverride;
       reset: () => void;
       restartRace: () => void;
@@ -263,6 +270,7 @@ export function App() {
         positionRank: playerCarState.positionRank,
       }),
       getStandings: computeStandings,
+      getLapTimes,
       setAutopilot: setAutopilotOverride,
       reset: () => useGameStore.getState().triggerReset(),
       restartRace: () => useGameStore.getState().restartRace(),
